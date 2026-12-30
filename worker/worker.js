@@ -50,8 +50,8 @@ export class Memos extends DurableObject {
       }
       throw fail(404, 'not_found');
     } catch (e) {
-      // 読まずに断った送信の残りを捨てる。返事の後に読もうとすると、実行環境がエラーを出す
-      if (req.body && !req.bodyUsed) await req.body.cancel().catch(() => {});
+      // 読まずに断った送信は、読み捨ててから返事をする。残したまま返すと、中継する側がエラーを記録する
+      if (req.body && !req.bodyUsed) await req.body.pipeTo(new WritableStream()).catch(() => {});
       if (e.status) return json(e.status, { code: e.code });
       console.error('m3m0:', e);
       if (/SQLITE_FULL/.test(e.message)) return json(507, { code: 'quota_exceeded' });
