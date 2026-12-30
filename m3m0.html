@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-acctCKmn44jjGn8OMfO5FMoeA01Z3rovnGAiGyIOqYQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-eO8xOtaLQAcaRMqTyZFh1ZZmtbihWd0HBYcoqtBx6W4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -161,7 +161,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.9.0 (03c9e69)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.10.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -271,7 +271,9 @@ let days={},sel=null,today=ymd(),col=null,dl=null,loaded=false,edit=null,reply=n
 const cur=()=>sel||today; // sel が null の間は「今日」に追従する
 const list=k=>Object.entries(days[k]||{}).filter(([,p])=>p&&typeof p.x==='string').map(([id,p])=>({id,k,...p})).sort((a,b)=>a.t-b.t);
 // 返信は r に親の id を持つ投稿。親が無い返信は通常の投稿として表示する
-const threads=k=>{const l=list(k),ids=new Set(l.filter(p=>!p.r).map(p=>p.id)),up=p=>p.r&&ids.has(p.r);return l.filter(p=>!up(p)).map(p=>({...p,re:l.filter(c=>up(c)&&c.r===p.id)}))};
+// 投稿した AI の要約。その日の先頭に置く。1.8.0 と 1.9.0 では1行目が「# Summary」だった。server/summary.js と条件を合わせる
+const SUMMARY='## Summary',isSum=p=>!p.r&&/^##? Summary(\n|$)/.test(p.x);
+const threads=k=>{const l=list(k),ids=new Set(l.filter(p=>!p.r).map(p=>p.id)),up=p=>p.r&&ids.has(p.r);return l.filter(p=>!up(p)).map(p=>({...p,re:l.filter(c=>up(c)&&c.r===p.id)})).sort((a,b)=>isSum(b)-isSum(a))};
 const keys=()=>Object.keys(days).filter(k=>list(k).length).sort();
 
 /* 保存：1日=1文書。投稿単位でマージするので、別端末の同時投稿を上書きしない */
@@ -366,7 +368,7 @@ function drawDays(){
   for(const k of ks){
     const l=threads(k),mm=k.slice(0,7);
     if(mm!==m){m=mm;o+=`<h2>${M[k.slice(5,7)-1]} ${k.slice(0,4)}</h2>`}
-    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)}, ${num(l.length,'memo')}"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'Today':l.length?num(l.length,'memo'):''}<i lang="ja">${esc(l[0]?.x.split('\n')[0]||'')}</i></span></button>`;
+    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)}, ${num(l.length,'memo')}"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'Today':l.length?num(l.length,'memo'):''}<i lang="ja">${esc((l.find(p=>!isSum(p))||l[0])?.x.split('\n')[0]||'')}</i></span></button>`;
   }
   const n=$('days'),f=n.contains(document.activeElement)&&document.activeElement.dataset.day;
   if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
@@ -383,7 +385,7 @@ const split=x=>{
   if(!t.trim()||i<1||/^\s*([-*+] |\d+[.)] |>|```|~~~)/.test(t))return['',x];
   return[' '+t.trim().replace(/^#{1,6} +/,''),l.slice(i).join('\n')];
 };
-const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>{const[t,x]=split(c.x);return`${i?'### ':'## '}${c.h}${late2(c)?` (${late2(c)})`:''}${t}\n\n${x}\n`})).join('\n');
+const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>{if(isSum(c))return`${SUMMARY}\n\n${c.x.split('\n').slice(1).join('\n').trimStart()}\n`;const[t,x]=split(c.x);return`${i?'### ':'## '}${c.h}${late2(c)?` (${late2(c)})`:''}${t}\n\n${x}\n`})).join('\n');
 async function save(filename,data){
   try{await dl.save({filename,data});toast(`Saved ${filename}`)}
   catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Wait a moment and try again':'Could not save. Use Copy MD instead.')}
@@ -394,7 +396,7 @@ async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied'
 function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
 
 /* AI の要約。サーバー版だけが、AI を使えるとき m3m0.store.ai を true にする。押したときだけメモを送り、結果は投稿するまで保存しない */
-const sums=new Map(),SUMMARY='# Summary\n\n'; // 日付ごとの {text} か {msg}。text も msg もない間は作成中。SUMMARY は server/summary.js と合わせる
+const sums=new Map(); // 日付ごとの {text} か {msg}。text も msg もない間は作成中
 const SUMERR={ai_limit:'The free daily AI limit is used up. It resets at 00:00 UTC.',too_long:'This day has too much text to summarize.',no_memos:'There are no memos to summarize.',offline:'Could not reach the server. Try again, or reload the page.'};
 function drawSum(){
   const k=cur(),s=sums.get(k),q=!!$('q').value.trim(),e=$('summary'),b=e.querySelector('.body');
@@ -416,7 +418,7 @@ $('summary').onclick=async e=>{
   if(a==='post'){
     if(s.busy)return;s.busy=true;
     const n=new Date();
-    try{await put(k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x:SUMMARY+s.text});note('');toast('Posted')}
+    try{await put(k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x:`${SUMMARY}\n\n${s.text}`});note('');toast('Posted');$('log').scrollTop=0}
     catch(e){s.busy=false;return note(why(e))}
   }
   if(sums.get(k)===s)sums.delete(k);
