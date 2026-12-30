@@ -108,7 +108,7 @@ test('画面、通知、書き出しの表記がすべて英語になってい�
   await page.locator('[data-a=rsend]').click();
   await expect(page.locator('.rep')).toHaveCount(1);
   const md = await download(page, '#save');
-  expect(md.text).toBe('# 2026-03-09 (Mon)\n\n## 09:05 (Added Mar 10)\n\nlate\n\n### Reply 09:05 (Mar 10)\n\nlate reply\n');
+  expect(md.text).toBe('# 2026-03-09 (Mon)\n\n## 09:05 (Added Mar 10)\n\nlate\n\n### 09:05 (Mar 10)\n\nlate reply\n');
   await toast('Saved 2026-03-09.md');
   await page.locator('.rep [data-a=del]').click();
   await toast('Reply deleted');
