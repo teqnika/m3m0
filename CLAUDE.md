@@ -26,7 +26,7 @@
 ## 実装の要点
 
 - CSP はすべての `<script>` を sha256 で許可している。1文字でも変えたら、CSP のハッシュも更新する。更新しないと script が動かない（テストで確かめている）。
-- メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は localStorage に置く。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
+- メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は、localStorage と IndexedDB（`m3m0-settings`）の両方に置き、新しいほうを使う。`file://` では localStorage がまれに空に見え、書いた値も残らないため。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
 - 日付はローカル日付の `YYYY-MM-DD` で扱う。`toISOString()` は日付がずれるため、日付を決めるのには使わない。
 - ユーザー名やホスト名の `%` を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない。
 - 版番号とコミット番号はフッタの `#version` に直接書く。script に入れると、書き換えるたびに CSP のハッシュも変わるため。

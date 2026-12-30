@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vu5iaKNM9HaAyRSM3qr48XK/RIDjzuYSrAn84Fw258E=' 'sha256-zx0j/fI88aQs1nbCLytlfQBrDHVXP8BIuOasua04KCQ=' 'sha256-BjodZXwysM7ld29ratsm6h+Ed6QdjZgHntp1vjWigKA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-zCq4dP81Zu5V37Aq+RB+8muobYVmoBDEJYW05K8HC3I=' 'sha256-TPzw5x5qxTzSjpf4abF4m99uTm5q43KsXMedpnhLKe0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -22,8 +22,10 @@ const db=(mode,f)=>new Promise((done,fail)=>{
   q.onsuccess=()=>{const d=q.result,t=d.transaction('settings',mode),r=f(t.objectStore('settings'));t.oncomplete=()=>{d.close();done(r.result)};t.onabort=()=>{d.close();fail(t.error)}};
 });
 try{apply(localStorage.getItem(key))}catch{}
-// テーマを選ぶまでは、読み取りのためだけに空のデータベース（約 72 KB）を作らない
-Promise.resolve().then(()=>indexedDB.databases()).then(l=>l.some(d=>d.name==='m3m0-settings')?db('readonly',s=>s.get(key)):undefined).then(t=>{if(t!==undefined&&!changed)apply(t)}).catch(()=>{});
+// 保存するものができるまでは、読み取りのためだけに空のデータベース（約 72 KB）を作らない
+const read=k=>Promise.resolve().then(()=>indexedDB.databases()).then(l=>l.some(d=>d.name==='m3m0-settings')?db('readonly',s=>s.get(k)):undefined);
+window.m3m0={read,write:f=>db('readwrite',f)}; // 下書きと最終バックアップ日の保存にも使う
+read(key).then(t=>{if(t!==undefined&&!changed)apply(t)}).catch(()=>{});
 let bus;try{bus=new BroadcastChannel(key);bus.onmessage=e=>{changed=true;apply(e.data)}}catch{}
 document.addEventListener('DOMContentLoaded',()=>{
   show();
@@ -154,7 +156,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.4.1 (d45026c)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.4.2 (93449b9)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -196,14 +198,19 @@ async function put(day,posts){
 const save=async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.json')?'application/json':'text/markdown'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
 
 /* バックアップと復元 */
-const stampKey='m3m0-backup',get=()=>{try{return localStorage.getItem(stampKey)}catch{return null}};
-const showStamp=()=>$('last').textContent=get()||'Never';
+// 最終バックアップ日は localStorage と IndexedDB の両方に置き、新しいほうを使う（localStorage がまれに空に見えるため）
+const stampKey='m3m0-backup';let stamp='';
+const showStamp=()=>$('last').textContent=stamp||'Never';
+const setStamp=v=>{
+  stamp=v;showStamp();try{localStorage.setItem(stampKey,v)}catch{}
+  m3m0.write(s=>s.put(v,stampKey)).catch(()=>{});
+};
 const total=()=>Object.values(days).reduce((n,d)=>n+Object.keys(d.posts).length,0);
 $('backup').onclick=async()=>{
   const d=new Date(),p=n=>String(n).padStart(2,'0'),day=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
   if(!total())return m3m0.toast('No memos yet');
   await save({filename:`m3m0-backup-${day}.json`,data:JSON.stringify({app:'m3m0',version:1,saved:d.toISOString(),days},null,1)});
-  try{localStorage.setItem(stampKey,day)}catch{}showStamp();m3m0.toast(`Backed up ${total()} memo${total()===1?'':'s'}`);
+  setStamp(day);m3m0.toast(`Backed up ${total()} memo${total()===1?'':'s'}`);
 };
 const str=v=>typeof v==='string',day=v=>str(v)&&/^\d{4}-\d\d-\d\d$/.test(v),int=v=>Number.isSafeInteger(v)&&v>=0,ident=v=>str(v)&&/^[\w-]{1,64}$/.test(v);
 $('restore').onchange=async e=>{
@@ -223,7 +230,8 @@ $('restore').onchange=async e=>{
     await load();bus?.postMessage(1);m3m0.toast(n?`Restored ${n} memo${n===1?'':'s'}`:'Nothing to restore');
   }catch(e){console.warn('m3m0:',e);m3m0.toast('Could not restore')}
 };
-showStamp();showUsage();
+try{stamp=localStorage.getItem(stampKey)||''}catch{}showStamp();showUsage();
+m3m0.read(stampKey).then(v=>{v=v||'';if(v>stamp)setStamp(v);else if(stamp>v)setStamp(stamp)}).catch(()=>{});
 
 const doc=d=>({get:async()=>({exists:true}),update:v=>put(d,v.posts),set:v=>put(d,v.posts)});
 const api={db:{collection:()=>({doc,onSnapshot:(f,ng)=>{subs.push(f);load().catch(ng)}})},user:{id:async()=>'local'},downloads:{save}};
@@ -242,7 +250,7 @@ const wd=k=>{const[y,m,d]=k.split('-').map(Number);return W[new Date(y,m-1,d).ge
 const md=k=>{const[,m,d]=k.split('-').map(Number);return`${M[m-1]} ${d}`};
 const num=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
-const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}}};
 
 let days={},sel=null,today=ymd(),col=null,dl=null,loaded=false,edit=null,reply=null,rd={},shown=new Set(),busy=false,toastT; // reply:返信中の親 id、rd:返信の下書き
 const cur=()=>sel||today; // sel が null の間は「今日」に追従する
@@ -357,9 +365,40 @@ async function save(filename,data){
 async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast('Could not copy')}}
 function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
 
+/* 下書きの保存。file:// では localStorage がまれに空に見え、その間に書いた値も残らない（Chromium 159 で確認）。
+   そのため IndexedDB にも {x:本文, t:時刻} で保存し、起動時に新しいほうを使う。
+   memo-draft は 1.4.1 以前と共用する本文だけの値。m3m0-draft の本文と違えば、旧版のタブが後から書いたとみなす */
+const DRAFT='memo-draft',COPY='m3m0-draft';
+let rec=null,last=0,blank=false,ready=false,writing=false; // rec:保存する下書き、blank:起動時に localStorage が空に見えた
+function keepDraft(x){
+  last=Math.max(Date.now(),last+1);rec={x,t:last,...(blank&&{blank})};
+  try{localStorage.setItem(DRAFT,x);localStorage.setItem(COPY,JSON.stringify({x,t:last}))}catch{}
+  flush();
+}
+async function flush(){ // 書き込み中に変わった分は、終わってから最新の値だけを書く
+  if(!ready||writing)return;writing=true;
+  try{for(let r;r!==rec;){r=rec;const v=r;await m3m0.write(s=>{const q=s.get(COPY);q.onsuccess=()=>{if(!(q.result?.t>v.t))s.put(v,COPY)};return q})}}catch{}
+  writing=false;
+}
+async function loadDraft(){
+  const d=$('draft'),x=store.get(DRAFT);let t=null,db;
+  try{const c=JSON.parse(store.get(COPY));if(c?.x===x)t=c.t}catch{}
+  blank=x===null;d.value=x||'';grow();
+  try{db=await m3m0.read(COPY)}catch{}
+  ready=true;last=Math.max(last,t||0,db?.t||0);
+  const now=rec?d.value:''; // 読み込みを待つ間に入力した分
+  const join=(...l)=>l.filter(Boolean).join('\n');
+  let v=d.value;
+  if(db&&(blank||(t!==null&&db.t>t)))v=join(db.x,now);
+  else if(db?.blank&&t===null)v=join(d.value,db.x); // 旧版の下書きが見えない間に書いた分。どちらも残す
+  else if(!rec&&(blank||(t!==null&&db?.t===t&&!db.blank)||(!x&&!db)))return; // 保存済みか、保存するものがない
+  if(v!==d.value){const end=v.length-d.value.length+d.selectionStart;d.value=v;if(rec)d.setSelectionRange(end,end);grow()}
+  keepDraft(v);
+}
+
 /* 操作 */
 const grow=()=>{const d=$('draft');d.style.height='44px';d.style.height=Math.max(44,d.scrollHeight)+'px';$('send').disabled=!d.value.trim()||!col};
-const setDraft=v=>{$('draft').value=v;store.set('memo-draft',v);grow()};
+const setDraft=v=>{$('draft').value=v;keepDraft(v);grow()};
 const newId=n=>n.getTime().toString(36)+Math.random().toString(36).slice(2,6);
 async function send(){
   const x=$('draft').value.trimEnd();if(!x.trim()||!col)return;
@@ -373,7 +412,7 @@ async function send(){
 const strip=({id,k,...p})=>p;
 async function change(p,x){try{await put(p.k,p.id,{...strip(p),x,e:Date.now()});note('');return true}catch(e){note(why(e));return false}}
 $('form').onsubmit=e=>{e.preventDefault();send()};
-$('draft').oninput=()=>{store.set('memo-draft',$('draft').value);grow()};
+$('draft').oninput=()=>{keepDraft($('draft').value);grow()};
 const combo=e=>e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing;
 $('draft').onkeydown=e=>{if(combo(e)){e.preventDefault();send()}};
 $('days').onclick=e=>{const b=e.target.closest('[data-day]');if(b)open(b.dataset.day)};
@@ -418,10 +457,10 @@ async function act(a,el){
 function tick(){const n=ymd();if(n!==today){today=n;if(sel===n)sel=null;draw()}}
 setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 
-window.m3m0={toast};
+m3m0.toast=toast;
 
 /* 起動 */
-$('draft').value=store.get('memo-draft')||'';draw();grow();
+draw();loadDraft();
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({sel,edit,reply,rd,draft:$('draft').value}));
 const restore=d=>{if(!d)return;if(d.sel&&isDay(d.sel)&&d.sel!==today)sel=d.sel;if(d.edit)edit=d.edit;if(d.reply)reply=d.reply;if(d.rd)rd=d.rd;if(d.draft&&!$('draft').value)$('draft').value=d.draft;draw();grow()};
