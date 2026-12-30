@@ -1,0 +1,10 @@
+{
+  "name": "m3m0-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
