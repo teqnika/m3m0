@@ -645,3 +645,10 @@ test('保存したテーマは body ができる前に決まり、不正な値�
     await expect(page.locator('#theme')).toHaveValue(expected);
   }
 });
+
+test('AI の要約は、前の版で投稿したものも、画面と書き出しの先頭に置く', async ({ page }) => {
+  const t = at('08:00').getTime(), p = (x, n, r) => ({ t: t + n, h: `08:0${n}`, x, ...(r && { r }) });
+  await restore(page, backup({ a: p('Summary of a book', 0), b: p('## Summary\n\n- 新', 2), c: p('# Summary\n\n- 旧', 1), d: p('# Summary\n\n返信', 3, 'a') }));
+  await expect(body(page)).toHaveText(['Summary旧', 'Summary新', 'Summary of a book', 'Summary返信']);
+  expect((await download(page, '#save')).text).toBe('# 2026-03-10 (Tue)\n\n## Summary\n\n- 旧\n\n## Summary\n\n- 新\n\n## 08:00\n\nSummary of a book\n\n### 08:03 Summary\n\n返信\n');
+});

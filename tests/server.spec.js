@@ -347,7 +347,13 @@ test('その日のメモだけを AI に送り、要約をコピー、投稿で�
     await page.locator('#summary [data-s=post]').click();
     await expect(page.locator('#summary')).toBeHidden();
     await expect(cards(page)).toHaveCount(2);
-    await expect(body(page).last().locator('h4')).toHaveText('Summary');
+    // 後から投稿しても、その日の先頭に置く
+    await expect(body(page).first().locator('h4')).toHaveText('Summary');
+    await expect(cards(page).last()).toContainText('会議');
+    await expect(page.locator('#days [aria-current] i')).toHaveText('<b>会議</b>');
+    expect((await posts()).find(p => !['x', 'a', 'b'].includes(p.id)).x).toMatch(/^## Summary\n\n/);
+    await page.reload();
+    await expect(body(page).first().locator('h4')).toHaveText('Summary');
     // 投稿した要約は、次の要約に含めない
     await page.locator('#sum').click();
     await expect(text).toContainText('会議');

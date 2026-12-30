@@ -4,7 +4,7 @@ const { fail } = require('./memos.js');
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'; // Workers の無料プランで使えるモデル
 const LIMIT = 60000; // 1回に送る文字数の上限。1回で無料枠を使い切らないため
-const HEADING = '# Summary\n'; // 画面から投稿した要約の1行目（m3m0.html と同じ）。要約をもう一度要約しない
+const HEADING = /^##? Summary(\n|$)/; // 画面から投稿した要約の1行目（m3m0.html の isSum と同じ）。要約をもう一度要約しない
 const PROMPT = `You summarize one day of a person's private memos.
 - Write in the main language of the memos (Japanese memos: write in Japanese).
 - Output 1 to 7 short bullet lines, each starting with "- ". Merge related memos. Keep names, numbers, dates and decisions exact.
@@ -15,7 +15,7 @@ const PROMPT = `You summarize one day of a person's private memos.
 // ai: Workers 版は Workers AI のバインディング、Docker 版は rest() が返すもの
 async function summarize(ai, posts) {
   if (!ai) throw fail(404, 'not_found');
-  const list = posts.filter(p => !p.x.startsWith(HEADING)).sort((a, b) => a.t - b.t);
+  const list = posts.filter(p => p.r || !HEADING.test(p.x)).sort((a, b) => a.t - b.t);
   if (!list.length) throw fail(400, 'no_memos');
   const at = new Map(list.map(p => [p.id, p.h]));
   const text = list.map(p => `[${p.h}${at.has(p.r) ? `, reply to ${at.get(p.r)}` : ''}]\n${p.x}`).join('\n\n');
