@@ -280,6 +280,65 @@ test('チェックボックスの状態が保存される', async ({ page }) => 
   await expect(box.nth(1)).toBeChecked();
 });
 
+test('メモを翌日にコピーでき、元のメモは変わらず、「Undo」で取り消せる', async ({ page }) => {
+  await post(page, '- [ ] 続き\n本文');
+  await page.locator('[data-a=reply]').click();
+  await page.locator('#replybox').fill('返信');
+  await page.locator('[data-a=rsend]').click();
+  await expect(page.locator('.rep')).toHaveCount(1);
+  const next = page.locator('#days [data-day="2026-03-11"]');
+  await page.locator('article > .top [data-a=next]').click();
+  await expect(page.locator('#toast span')).toHaveText('Copied to Mar 11');
+  await expect(page.locator('#title')).toHaveText('Mar 10'); // 表示中の日は変わらない
+  await expect(cards(page)).toHaveCount(1);
+  await expect(next).toContainText('1 memo');
+  await page.locator('#toast button').click();
+  await expect(next).toHaveCount(0);
+  await expect(page.locator('.rep')).toHaveCount(1);
+  // メモは本文だけ、返信はその返信だけがコピーされる
+  await page.locator('article > .top [data-a=next]').click();
+  await expect(next).toContainText('1 memo');
+  await page.clock.setFixedTime(at('09:06'));
+  await page.locator('.rep [data-a=next]').click();
+  await expect(next).toContainText('2 memos');
+  await page.reload();
+  await next.click();
+  await expect(cards(page)).toHaveCount(2);
+  await expect(page.locator('.rep')).toHaveCount(0);
+  await expect(cards(page).locator('time')).toHaveText(['09:05Added Mar 10', '09:06Added Mar 10']);
+  await expect(body(page).nth(1)).toHaveText('返信');
+  // コピーを変えても、元のメモは変わらない
+  await cards(page).locator('input[type=checkbox]').click();
+  await expect(cards(page).locator('time').first()).toContainText('Edited');
+  await page.locator('#prev').click();
+  await expect(cards(page).locator('input[type=checkbox]')).not.toBeChecked();
+});
+
+test('翌日へのコピーは、今日ではなくメモの日の次の日に入り、年もまたぐ', async ({ page }) => {
+  await page.locator('#jump').fill('2025-12-31');
+  await expect(page.locator('#title')).toHaveText('Dec 31');
+  await post(page, '大みそか');
+  await page.locator('#q').fill('大みそか'); // 検索結果からも使える
+  await page.locator('[data-a=next]').click();
+  await expect(page.locator('#toast span')).toHaveText('Copied to Jan 1');
+  await expect(page.locator('#posts h3')).toHaveText(['2026-01-01', '2025-12-31']);
+});
+
+test('360px 幅でも、メモと返信のボタンが時刻に重ならず、はみ出さない', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.locator('#prev').click();
+  await post(page, 'メモ');
+  await page.locator('[data-a=reply]').click();
+  await page.locator('#replybox').fill('返信');
+  await page.locator('[data-a=rsend]').click();
+  await expect(page.locator('.rep')).toHaveCount(1);
+  expect(await page.evaluate(() => [...document.querySelectorAll('#posts .top')].filter(e => {
+    const r = document.createRange(); r.selectNodeContents(e.querySelector('time'));
+    const t = r.getBoundingClientRect(), a = e.querySelector('.act').getBoundingClientRect();
+    return e.scrollWidth > e.clientWidth || (t.right > a.left && t.bottom > a.top);
+  }).length)).toBe(0);
+});
+
 test('前の日に追記でき、「Today」で戻れる', async ({ page }) => {
   await page.locator('#prev').click();
   await expect(page.locator('#title')).toHaveText('Mar 9');

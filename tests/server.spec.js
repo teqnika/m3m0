@@ -85,6 +85,18 @@ test('別の端末と同じメモを使え、投稿、編集、削除がすぐ�
   expect((await a.evaluate(() => indexedDB.databases())).map(d => d.name)).not.toContain('m3m0-memos');
 });
 
+test('翌日へのコピーと取り消しが、別の端末にも反映される', async ({ context, browser }) => {
+  const a = await open(context), b = await device(browser);
+  await post(a, '明日も使うメモ');
+  const next = b.locator('#days [data-day="2026-03-11"]');
+  await a.locator('[data-a=next]').click();
+  await expect(next).toContainText('1 memo');
+  expect((await posts()).map(p => [p.day, p.d, p.x]).sort()).toEqual([['2026-03-10', '2026-03-10', '明日も使うメモ'], ['2026-03-11', '2026-03-10', '明日も使うメモ']]);
+  await a.locator('#toast button').click();
+  await expect(next).toHaveCount(0);
+  await expect(body(b)).toHaveText(['明日も使うメモ']);
+});
+
 test('サーバーを強制終了しても、投稿したメモが残り、画面は自動でつながり直す', async ({ context }) => {
   const page = await open(context);
   await post(page, '残るメモ');

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-dqZy8tMRzMliZKAowt90Fhv5hHGKerwTYgR0n9VSw9I='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-VwGylGqiJFwUDVd81nujsJ30n2SHA/g5C1rSmZ0vqA0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -103,10 +103,10 @@ h1 small{font:14px "Noto Sans JP",sans-serif;color:var(--sub)}
 #posts h3{margin:10px 0 0}
 #posts h3 button{color:var(--teal);font-size:15px;font-weight:700;min-height:44px;padding:0;text-decoration:underline;text-underline-offset:4px}
 article{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:6px 8px 12px 16px}
-article .top{display:flex;align-items:center;min-height:40px}
-time{flex:1;font-size:14px;color:var(--sub)}
+article .top{display:flex;flex-wrap:wrap;align-items:center;min-height:40px}
+time{flex:1 1 auto;font-size:14px;color:var(--sub)}
 time b{font-size:17px;font-weight:400;color:var(--teal);margin-right:8px}
-.act{display:flex}
+.act{display:flex;margin-left:auto}
 .act button{width:40px;height:40px;border-radius:6px;display:grid;place-items:center;color:var(--sub)}
 .act button:hover{background:var(--bg);color:var(--ink)}
 .act svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -156,7 +156,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.7.0 (1089802)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.9.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -315,7 +315,7 @@ function body(x){
   return code?o+`<pre><code>${esc(code.join('\n'))}</code></pre>`:o;
 }
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const ACT=[['edit','Edit','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','Copy','M9 9h11v11H9zM5 15H4V4h11v1'],['del','Delete','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
+const ACT=[['edit','Edit','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','Copy','M9 9h11v11H9zM5 15H4V4h11v1'],['next','Copy to next day','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6M13 13l2 2-2 2'],['del','Delete','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
 const late=p=>p.d&&p.d!==p.k?md(p.d):'';
 const late2=p=>late(p)&&(p.r?'':'Added ')+late(p);
 function item(p){
@@ -368,7 +368,8 @@ function drawDays(){
 }
 const draw=()=>{drawDays();drawPosts()};
 function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;$('q').value='';draw();$('days').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})}
-const step=n=>{const[y,m,d]=cur().split('-').map(Number);open(ymd(new Date(y,m-1,d+n)))};
+const shift=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return ymd(new Date(y,m-1,d+n))};
+const step=n=>open(shift(cur(),n));
 
 /* Markdown */
 // 1行目の後が空行で、その先に文章が続くメモは、1行目を見出しに移す。リスト、引用、コードで始まるメモは、意味が変わるため移さない
@@ -469,6 +470,10 @@ async function act(a,el){
     if(a==='rsend'){
       const x=(rd[p.id]||'').trimEnd();
       if(x.trim()){const n=new Date();await put(p.k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x,r:p.id});delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true)}
+    }
+    if(a==='next'){ // 押したメモか返信の本文だけを、翌日の新しいメモにする。元のメモは変えない
+      const n=new Date(),k=shift(p.k,1),id=newId(n);
+      if(isDay(k)){await put(k,id,{t:n.getTime(),h:hm(n),d:ymd(n),x:p.x});note('');toast(`Copied to ${md(k)}`,()=>put(k,id,null).catch(e=>note(why(e))))}
     }
     if(a==='del'){ // 親を消すときは返信も一緒に消し、「Undo」でまとめて戻す
       const all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
