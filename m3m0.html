@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NtPwY+xR2Vo9nW3+joy9a4ejF6+XD+lp6rSjM1oxQ5g=' 'sha256-UX0Z26cd0uG6X306z03j0y1/NDHtGzv3/xWf+GaGYo4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NtPwY+xR2Vo9nW3+joy9a4ejF6+XD+lp6rSjM1oxQ5g=' 'sha256-sUThzrExdap8vqlHD1IjC9qgkv63OCguX4DIPa6UMzU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -13,6 +14,7 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP","Hiragino Sans",sans-serif;display:grid;grid-template-columns:clamp(76px,25%,300px) minmax(0,1fr);overflow:hidden}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
+::placeholder{color:var(--sub);opacity:1}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid light-dark(#e0a400,#ffd257);outline-offset:-3px}
 [hidden]{display:none!important}
@@ -102,10 +104,11 @@ form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(
 #note{margin:0 0 6px;font-size:14px;color:var(--red)}
 footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;font-size:13px;color:var(--sub)}
 #hint{margin:0}
-#version{margin:0 0 0 auto;white-space:nowrap}
+#about{margin:0 0 0 auto}#about a{color:inherit}#about span,#about a{white-space:nowrap}
 @media(hover:none){#hint{display:none}}
 @media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1}}
-#toast{position:fixed;right:16px;bottom:110px;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100vw - 32px)}
+form{position:relative}
+#toast{position:absolute;right:16px;bottom:calc(100% + 10px);background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100% - 32px)}
 #toast button{height:40px;padding:0 10px;font-weight:700;text-decoration:underline;white-space:nowrap}
 </style>
 <main>
@@ -118,10 +121,10 @@ footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;f
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" rows="1" aria-label="メモを入力"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p><p id="version">v1.0.0</p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p><p id="about"><span>© 2026 3x4and2</span> ・ <span id="version">v1.1.0 (dadd203)</span> ・ <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ・ <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
-<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
 <script>
 /* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する */
 {
@@ -222,7 +225,9 @@ const why=e=>e?.code==='quota_exceeded'?'保存容量の上限に達しました
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
 
 /* 表示 */
-const inline=s=>{let o='',i=0;for(const m of s.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+/g)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:`<a href="${esc(m[0])}" target="_blank" rel="noopener noreferrer">${esc(m[0])}</a>`;i=m.index+m[0].length}return o+esc(s.slice(i))};
+// ユーザー名やホスト名の % を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない
+const link=u=>/^https:\/\/[^\/?#\\]*[@%]/.test(u)?esc(u):`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`;
+const inline=s=>{let o='',i=0;for(const m of s.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+/g)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
 const TASK=/^(\s*[-*] \[)([ xX])(\] )(.*)$/;
 function body(x){
   let o='',code=null;

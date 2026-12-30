@@ -53,7 +53,8 @@ jobs:
       BRANCH: ${{ github.event.pull_request.head.ref }}
     steps:
       # sha を渡すので、テスト後に push された未テストのコミットはマージされない
-      - run: gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f sha="$SHA" -f merge_method=squash
+      # フッタのコミット番号が main に残るよう、マージコミットでマージする（squash は番号が変わる）
+      - run: gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f sha="$SHA" -f merge_method=merge
       # GITHUB_TOKEN によるマージでは push のワークフローが起動しないため、main のテストを明示的に起動する
       - run: gh api -X POST "repos/$REPO/actions/workflows/test.yml/dispatches" -f ref="$BASE"
       # マージ後に新しいコミットが push されていたら、ブランチを残す
