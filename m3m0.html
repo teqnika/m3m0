@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NtPwY+xR2Vo9nW3+joy9a4ejF6+XD+lp6rSjM1oxQ5g=' 'sha256-zn0vV491Cga4XHx/sGXxsdy8x0861UBL8qwMfVeb+PU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>m3m0</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f0,#0d1416);--card:light-dark(#fff,#162023);--ink:light-dark(#14161a,#e8eeee);--sub:light-dark(#586164,#9dabae);--rule:light-dark(#d5dbda,#2b383b);--teal:light-dark(#0b5d63,#7fd0d3);--on:light-dark(#fff,#0d1416);--side:light-dark(#0b5d63,#08393d);--red:light-dark(#a92b1d,#ff9c8c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP","Hiragino Sans",sans-serif;display:grid;grid-template-columns:clamp(76px,25%,300px) minmax(0,1fr);overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid light-dark(#e0a400,#ffd257);outline-offset:-3px}
+[hidden]{display:none!important}
+.num{font-family:"Libre Caslon Text",Georgia,serif;font-variant-numeric:lining-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+aside{background:var(--side);color:#fff;display:flex;flex-direction:column;overflow:hidden}
+#days{flex:1;overflow-y:auto;padding-bottom:12px}
+#days h2{margin:0;padding:16px 16px 4px;font-size:14px;font-weight:500;color:#bfe0e1}
+#days button{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 12px;align-items:center;width:100%;min-height:60px;padding:8px 16px;text-align:left;color:#fff}
+#days button:hover{background:#ffffff1a}
+#days button[aria-current]{background:#fff;color:#0b4a4f}
+#days b{font-size:30px;font-weight:400;line-height:1;text-align:right}
+#days span{font-size:14px;line-height:1.4}
+#days i{display:block;font-style:normal;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{display:flex;flex-wrap:wrap;border-top:1px solid #ffffff33}
+.tools>*{flex:1 1 110px;position:relative;min-height:48px;display:grid;place-items:center;font-size:14px;color:#fff;overflow:hidden;white-space:nowrap}
+.tools>*:hover{background:#ffffff1a}
+.tools label:focus-within{outline:3px solid #ffd257;outline-offset:-3px}
+#restore{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+#jump{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#jump::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+@media(max-width:640px){#days h2{padding:14px 4px 4px;text-align:center;font-size:13px}#days button{display:block;padding:9px 4px;text-align:center}#days b{display:block;text-align:center;font-size:26px}#days span{font-size:13px}#days i{display:none}.tools>*{flex-basis:100%;font-size:13px}}
+</style>
+<aside aria-label="日付">
+<nav id="days"></nav>
+<div class="tools"><label>日付を開く<input type="date" id="jump" aria-label="日付を開く"></label><button id="all">全日 .md</button><button id="backup">バックアップ</button><label>復元<input type="file" id="restore" accept=".json,application/json" aria-label="バックアップから復元"></label></div>
+</aside>
+<style>
+main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;overflow:hidden}
+header{background:var(--card);border-bottom:1px solid var(--rule);padding:14px clamp(12px,2.5vw,28px) 12px}
+h1{margin:0;font-size:clamp(23px,3.4vw,34px);font-weight:400;line-height:1.2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
+h1 small{font:14px "Noto Sans JP",sans-serif;color:var(--sub)}
+.nav{display:flex;align-items:center;gap:6px}
+.nav button{flex:none}
+#prev,#next{width:44px;height:44px;border-radius:6px;display:grid;place-items:center;color:var(--teal)}
+#prev:hover,#next:hover{background:var(--bg)}
+#prev{margin-left:-12px}#now{margin-left:auto}
+.nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:640px){.nav{gap:0}#now{padding:0 8px;font-size:13px}h1{display:block;font-size:20px;white-space:nowrap}h1 small{display:block;font-size:13px}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#q{flex:1 1 130px;height:44px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:0 12px}
+.btn{height:44px;padding:0 14px;border:1px solid var(--teal);border-radius:6px;color:var(--teal);font-size:14px;font-weight:500;white-space:nowrap}
+.btn.on{background:var(--teal);color:var(--on)}
+#log{overflow-y:auto;padding:16px clamp(12px,2.5vw,28px)}
+#posts{display:grid;gap:10px;max-width:860px}
+#posts h3{margin:10px 0 0}
+#posts h3 button{color:var(--teal);font-size:15px;font-weight:700;min-height:44px;padding:0;text-decoration:underline;text-underline-offset:4px}
+article{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:6px 8px 12px 16px}
+article .top{display:flex;align-items:center;min-height:40px}
+time{flex:1;font-size:14px;color:var(--sub)}
+time b{font-size:17px;font-weight:400;color:var(--teal);margin-right:8px}
+.act{display:flex}
+.act button{width:40px;height:40px;border-radius:6px;display:grid;place-items:center;color:var(--sub)}
+.act button:hover{background:var(--bg);color:var(--ink)}
+.act svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.act{opacity:.35}.top:hover .act,.act:focus-within{opacity:1}}
+.body{padding-right:8px;overflow-wrap:anywhere}
+.body p{margin:0;min-height:.8em}.body strong{font-weight:700}
+.body h4{margin:6px 0 2px;font-size:18px}
+.body .li{padding-left:1.4em;position:relative}.body .li::before{content:"•";position:absolute;left:.4em;color:var(--teal)}
+.body blockquote{margin:0;padding-left:12px;border-left:2px solid var(--rule);color:var(--sub)}
+.body label{display:flex;gap:10px;padding:5px 0;cursor:pointer}.body input{width:20px;height:20px;margin:3px 0 0;flex:none;accent-color:var(--teal)}
+.body input:checked+span{color:var(--sub);text-decoration:line-through}
+.body a{color:var(--teal)}
+.body pre{margin:6px 0;padding:10px 12px;background:var(--bg);border-radius:6px;overflow-x:auto;font-size:14px;line-height:1.5}
+.body code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}.body :not(pre)>code{background:var(--bg);padding:2px 5px;border-radius:4px}
+.edit textarea{width:100%;min-height:96px;max-height:45vh;resize:vertical;border:1px solid var(--teal);border-radius:6px;background:var(--bg);padding:10px 12px}
+.thread{margin:10px 8px 0 0;border-top:1px solid var(--rule)}
+.rep{padding:4px 0 6px 14px;margin-left:2px;border-left:2px solid var(--rule)}
+.rep:first-of-type{margin-top:8px}
+.rep time b{font-size:15px}
+.link{min-height:44px;padding:0 4px;color:var(--teal);font-size:14px;font-weight:500}
+.link:hover{text-decoration:underline;text-underline-offset:4px}
+.rbox{margin-top:8px}.rbox textarea{min-height:68px}
+.edit div{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+#empty{max-width:30em;margin:12vh auto 0;text-align:center;color:var(--sub)}
+#empty strong{display:block;font-size:20px;font-weight:500;color:var(--ink)}
+form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(12px,2.5vw,28px) 12px}
+.box{max-width:860px;display:flex;gap:8px;align-items:flex-end;border:1px solid var(--sub);border-radius:8px;background:var(--card);padding:5px}
+.box:focus-within{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+#draft{flex:1;border:0;outline:0;background:none;resize:none;height:44px;max-height:34vh;padding:9px 8px;line-height:1.6}
+#note{margin:0 0 6px;font-size:14px;color:var(--red)}
+#hint{margin:5px 0 0;font-size:13px;color:var(--sub)}
+@media(hover:none){#hint{display:none}}
+@media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1}}
+#toast{position:fixed;right:16px;bottom:110px;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100vw - 32px)}
+#toast button{height:40px;padding:0 10px;font-weight:700;text-decoration:underline;white-space:nowrap}
+</style>
+<main>
+<header>
+<div class="nav"><button id="prev" aria-label="前の日へ" title="前の日へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="次の日へ" title="次の日へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">今日へ</button></div>
+<div class="bar"><input type="search" id="q" placeholder="全日から検索" aria-label="全日から検索"><button class="btn" id="copy">MDをコピー</button><button class="btn" id="save">.mdで保存</button></div>
+</header>
+<section id="log" aria-label="メモ"><div id="empty"></div><div id="posts"></div></section>
+<form id="form">
+<p id="note" role="status" hidden></p>
+<div class="box"><textarea id="draft" rows="1" aria-label="メモを入力"></textarea><button class="btn on" id="send">投稿</button></div>
+<p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p>
+</form>
+</main>
+<div id="toast" role="status" hidden><span></span><button>元に戻す</button></div>
+<script>
+/* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する */
+{
+const $=i=>document.getElementById(i);
+let days={},subs=[],conn;
+const req=q=>new Promise((ok,ng)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)});
+const open=()=>conn??=(async()=>{
+  const q=indexedDB.open('m3m0-memos',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('posts',{keyPath:'id'});
+  const d=await req(q);d.onversionchange=()=>d.close();d.onclose=()=>conn=null;return d;
+})().catch(e=>{conn=null;throw e});
+// strict: ディスクへの書き込み完了を待ってから投稿済みにする
+const tx=async(mode,f)=>{const t=(await open()).transaction('posts',mode,{durability:'strict'}),done=new Promise((ok,ng)=>{t.oncomplete=ok;t.onabort=()=>ng(t.error)});done.catch(()=>{});let r;try{r=await f(t.objectStore('posts'))}catch(e){try{t.abort()}catch{}throw e}await done;return r};
+const emit=()=>{const s={docs:Object.keys(days).sort().map(id=>({id,exists:true,data:()=>days[id]})),metadata:{fromCache:false}};s.size=s.docs.length;subs.forEach(f=>f(s))};
+async function load(){
+  const all=await tx('readonly',s=>req(s.getAll())),out={};
+  for(const{id,day,...p}of all)(out[day]??={date:day,posts:{}}).posts[id]=p;
+  days=out;emit();
+}
+let bus;try{bus=new BroadcastChannel('m3m0');bus.onmessage=()=>load().catch(()=>{})}catch{}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().catch(()=>{})});
+async function put(day,posts){
+  try{await tx('readwrite',s=>{for(const[id,p]of Object.entries(posts))p?s.put({...p,id,day}):s.delete(id)});await load()}
+  catch(e){console.warn('m3m0:',e);throw{code:e?.name==='QuotaExceededError'?'quota_exceeded':'unavailable'}}
+  bus?.postMessage(1);
+}
+const save=async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.json')?'application/json':'text/markdown'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+
+/* バックアップと復元 */
+const stampKey='m3m0-backup',get=()=>{try{return localStorage.getItem(stampKey)}catch{return null}};
+const showStamp=()=>$('last').textContent=get()||'まだありません';
+const total=()=>Object.values(days).reduce((n,d)=>n+Object.keys(d.posts).length,0);
+$('backup').onclick=async()=>{
+  const d=new Date(),p=n=>String(n).padStart(2,'0'),day=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  if(!total())return m3m0.toast('メモがまだありません');
+  await save({filename:`m3m0-backup-${day}.json`,data:JSON.stringify({app:'m3m0',version:1,saved:d.toISOString(),days},null,1)});
+  try{localStorage.setItem(stampKey,day)}catch{}showStamp();m3m0.toast(`${total()}件をバックアップしました`);
+};
+const str=v=>typeof v==='string',day=v=>str(v)&&/^\d{4}-\d\d-\d\d$/.test(v),int=v=>Number.isSafeInteger(v)&&v>=0,ident=v=>str(v)&&/^[\w-]{1,64}$/.test(v);
+$('restore').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let list=[];
+  try{
+    const j=JSON.parse(await f.text());if(j?.app!=='m3m0')throw 0;
+    for(const[d,v]of Object.entries(j.days))for(const[id,p]of Object.entries(v.posts)){
+      if(!p)continue;
+      if(!day(d)||!ident(id)||!str(p.x)||!int(p.t)||!/^\d\d:\d\d$/.test(p.h)||(p.d!=null&&!day(p.d))||(p.e!=null&&!int(p.e))||(p.r!=null&&!ident(p.r)))throw 0;
+      const o={id,day:d,t:p.t,h:p.h,d:p.d||d,x:p.x};if(p.e)o.e=p.e;if(p.r)o.r=p.r;list.push(o);
+    }
+  }catch{return m3m0.toast('m3m0のバックアップファイルではありません')}
+  try{
+    // 今あるメモは消さない。同じメモは、あとから編集されたほうを残す
+    const n=await tx('readwrite',async s=>{const old=new Map((await req(s.getAll())).map(p=>[p.id,p.e||p.t]));let n=0;for(const p of list)if(!old.has(p.id)||(p.e||p.t)>old.get(p.id)){s.put(p);n++}return n});
+    await load();bus?.postMessage(1);m3m0.toast(n?`${n}件を復元しました`:'復元が必要なメモはありませんでした');
+  }catch(e){console.warn('m3m0:',e);m3m0.toast('復元できませんでした')}
+};
+showStamp();
+
+const doc=d=>({get:async()=>({exists:true}),update:v=>put(d,v.posts),set:v=>put(d,v.posts)});
+const api={db:{collection:()=>({doc,onSnapshot:(f,ng)=>{subs.push(f);load().catch(ng)}})},user:{id:async()=>'local'},downloads:{save}};
+window.claude={use:async n=>{if(n==='db')try{await open()}catch{return null}return api[n]||null}};
+navigator.storage?.persist?.().catch(()=>{}); // 空き容量不足のときに自動で消されにくくする
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),W='日月火水木金土';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0');
+const ymd=(d=new Date())=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const hm=(d=new Date())=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const wd=k=>{const[y,m,d]=k.split('-').map(Number);return W[new Date(y,m-1,d).getDay()]};
+const md=k=>{const[,m,d]=k.split('-').map(Number);return`${m}月${d}日`};
+const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+
+let days={},sel=null,today=ymd(),col=null,dl=null,loaded=false,edit=null,reply=null,rd={},shown=new Set(),busy=false,toastT; // reply:返信中の親 id、rd:返信の下書き
+const cur=()=>sel||today; // sel が null の間は「今日」に追従する
+const list=k=>Object.entries(days[k]||{}).filter(([,p])=>p&&typeof p.x==='string').map(([id,p])=>({id,k,...p})).sort((a,b)=>a.t-b.t);
+// 返信は r に親の id を持つ投稿。親が無い返信は通常の投稿として表示する
+const threads=k=>{const l=list(k),ids=new Set(l.filter(p=>!p.r).map(p=>p.id)),up=p=>p.r&&ids.has(p.r);return l.filter(p=>!up(p)).map(p=>({...p,re:l.filter(c=>up(c)&&c.r===p.id)}))};
+const keys=()=>Object.keys(days).filter(k=>list(k).length).sort();
+
+/* 保存：1日=1文書。投稿単位でマージするので、別端末の同時投稿を上書きしない */
+let queue=Promise.resolve();
+function put(k,id,post){return putAll(k,{[id]:post})}
+function putAll(k,posts){
+  const run=async()=>{
+    if(!col)throw{code:'unavailable'};
+    const ref=col.doc(k);
+    if(days[k])return ref.update({posts});
+    const s=await ref.get();
+    return s.exists?ref.update({posts}):ref.set({date:k,posts});
+  };
+  const r=queue.then(run);queue=r.catch(()=>{});return r;
+}
+const why=e=>e?.code==='quota_exceeded'?'保存容量の上限に達しました。バックアップを取ってから、古いメモを削除してください。':e?.code==='invalid_argument'?'保存できませんでした。文章が長すぎるか、書き込み権限がありません。':'保存できませんでした。ページを再読み込みして、もう一度お試しください。入力した文章は残ります。';
+function note(t){$('note').textContent=t||'';$('note').hidden=!t}
+
+/* 表示 */
+const inline=s=>{let o='',i=0;for(const m of s.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+/g)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:`<a href="${esc(m[0])}" target="_blank" rel="noopener noreferrer">${esc(m[0])}</a>`;i=m.index+m[0].length}return o+esc(s.slice(i))};
+const TASK=/^(\s*[-*] \[)([ xX])(\] )(.*)$/;
+function body(x){
+  let o='',code=null;
+  x.split('\n').forEach((l,i)=>{
+    if(/^```/.test(l)){if(code){o+=`<pre><code>${esc(code.join('\n'))}</code></pre>`;code=null}else code=[];return}
+    if(code){code.push(l);return}
+    let m;
+    if(m=l.match(TASK))o+=`<label><input type="checkbox" data-line="${i}"${m[2]===' '?'':' checked'}><span>${inline(m[4])}</span></label>`;
+    else if(m=l.match(/^\s*[-*] (.*)$/))o+=`<div class="li">${inline(m[1])}</div>`;
+    else if(m=l.match(/^#{1,6} (.*)$/))o+=`<h4>${inline(m[1])}</h4>`;
+    else if(m=l.match(/^> ?(.*)$/))o+=`<blockquote>${inline(m[1])}</blockquote>`;
+    else o+=`<p>${inline(l)}</p>`;
+  });
+  return code?o+`<pre><code>${esc(code.join('\n'))}</code></pre>`:o;
+}
+const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ACT=[['edit','編集','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','コピー','M9 9h11v11H9zM5 15H4V4h11v1'],['del','削除','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
+const late=p=>p.d&&p.d!==p.k?`${Number(p.d.slice(5,7))}/${Number(p.d.slice(8))} に追記`:'';
+const late2=p=>p.r?late(p).replace(' に追記',''):late(p);
+function item(p){
+  const ed=edit&&edit.id===p.id;
+  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'編集済み':''].filter(Boolean).join('・'))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" aria-label="メモを編集">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">取消</button><button class="btn on" data-a="ok">保存</button></div></div>`:`<div class="body">${body(p.x)}</div>`);
+}
+function card(p){
+  const a=document.createElement('article');a.dataset.id=p.id;a.dataset.k=p.k;
+  const n=p.re.length,fold=n>3&&!shown.has(p.id)&&!p.re.some(c=>c.id===edit?.id),re=fold?p.re.slice(-2):p.re;
+  a.innerHTML=item(p)+(n?`<div class="thread">${n>3?`<button class="link" data-a="fold">${fold?`前の返信${n-2}件を表示`:'返信をたたむ'}</button>`:''}${re.map(c=>`<div class="rep" data-id="${esc(c.id)}" data-k="${esc(c.k)}">${item(c)}</div>`).join('')}</div>`:'')+(reply===p.id?`<div class="edit rbox"><textarea id="replybox" aria-label="返信を入力" placeholder="返信を入力">\n${esc(rd[p.id]||'')}</textarea><div><button class="btn" data-a="rcancel">取消</button><button class="btn on" data-a="rsend">返信</button></div></div>`:`<button class="link" data-a="reply">返信${rd[p.id]?'（下書きあり）':''}</button>`);
+  return a;
+}
+let seen='';
+function drawPosts(force){ // force:手元の操作による再描画。それ以外は入力中のカードを作り直さない
+  const q=$('q').value.trim().toLowerCase(),k=cur(),log=$('log'),box=$('posts');
+  const hits=q?keys().reverse().flatMap(d=>{const h=threads(d).filter(p=>[p,...p.re].some(c=>c.x.toLowerCase().includes(q)));return h.length?[{head:d},...h]:[]}):threads(k);
+  const old=new Map([...box.children].map(e=>[e.dataset.id,e]));
+  const view=q?'q:'+q:k,stick=view!==seen||log.scrollHeight-log.scrollTop-log.clientHeight<80;
+  hits.forEach((p,i)=>{
+    const id=p.head?'h'+p.head:p.id,sig=p.head||JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,c.e||0,edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
+    let e=old.get(id);old.delete(id);
+    if(!e||(e.dataset.s!==sig&&(force||!e.querySelector('textarea')))){
+      let n;if(p.head){n=document.createElement('h3');n.dataset.id=id;n.innerHTML=`<button data-day="${esc(p.head)}">${esc(p.head)}（${wd(p.head)}）</button>`}else n=card(p);
+      n.dataset.s=sig;if(e)e.replaceWith(n);e=n;
+    }
+    if(box.children[i]!==e)box.insertBefore(e,box.children[i]||null);
+  });
+  old.forEach(e=>e.remove());
+  const n=hits.filter(p=>!p.head).length;
+  $('title').textContent=q?'検索結果':`${md(k)}（${wd(k)}）`;
+  $('count').textContent=!loaded?'':q?`${n}件`:[k===today?'今日':k.slice(0,4)+'年',n?`${n}件`:''].filter(Boolean).join('　');
+  $('empty').hidden=n>0;
+  $('empty').innerHTML=!loaded?'読み込んでいます…':q?'<strong>一致するメモはありません</strong>':`<strong>${k===today?'今日の最初のメモをどうぞ':'この日のメモはありません'}</strong>下の入力欄から投稿すると、ここに時刻順で並びます。`;
+  $('prev').hidden=$('next').hidden=!!q;$('now').hidden=!q&&k===today;
+  $('copy').disabled=$('save').disabled=!!q||!n;
+  $('all').disabled=!keys().length;
+  $('draft').placeholder=k===today?'今日のメモ':`${md(k)}に追記`;
+  if(stick)log.scrollTop=q?0:log.scrollHeight;
+  seen=view;
+}
+function drawDays(){
+  const ks=[...new Set([...keys(),today,cur()])].sort().reverse();let m='',o='';
+  for(const k of ks){
+    const l=threads(k),mm=k.slice(0,7);
+    if(mm!==m){m=mm;o+=`<h2>${k.slice(0,4)}年${Number(k.slice(5,7))}月</h2>`}
+    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)} ${wd(k)}曜日 ${l.length}件"><b class="num">${Number(k.slice(8))}</b><span>${wd(k)}${k===today?'・今日':l.length?`・${l.length}件`:''}<i>${esc(l[0]?.x.split('\n')[0]||'')}</i></span></button>`;
+  }
+  const n=$('days'),f=n.contains(document.activeElement)&&document.activeElement.dataset.day;
+  if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
+}
+const draw=()=>{drawDays();drawPosts()};
+function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;$('q').value='';draw();$('days').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})}
+const step=n=>{const[y,m,d]=cur().split('-').map(Number);open(ymd(new Date(y,m-1,d+n)))};
+
+/* Markdown */
+const toMd=k=>`# ${k}（${wd(k)}）\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>`${i?'### 返信 ':'## '}${c.h}${late2(c)?`（${late2(c)}）`:''}\n\n${c.x}\n`)).join('\n');
+async function save(filename,data){
+  try{await dl.save({filename,data});toast(`${filename} を書き出しました`)}
+  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'少し待ってからもう一度お試しください':'保存できませんでした。「MDをコピー」をお使いください')}
+}
+async function clip(t){try{await navigator.clipboard.writeText(t);toast('コピーしました')}catch{toast('コピーできませんでした')}}
+function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
+
+/* 操作 */
+const grow=()=>{const d=$('draft');d.style.height='44px';d.style.height=Math.max(44,d.scrollHeight)+'px';$('send').disabled=!d.value.trim()||!col};
+const setDraft=v=>{$('draft').value=v;store.set('memo-draft',v);grow()};
+const newId=n=>n.getTime().toString(36)+Math.random().toString(36).slice(2,6);
+async function send(){
+  const x=$('draft').value.trimEnd();if(!x.trim()||!col)return;
+  tick();
+  const n=new Date(),k=cur(),id=newId(n);
+  setDraft('');note('');if($('q').value){$('q').value='';draw()}
+  $('log').scrollTop=$('log').scrollHeight;
+  try{await put(k,id,{t:n.getTime(),h:hm(n),d:ymd(n),x});$('log').scrollTop=$('log').scrollHeight}
+  catch(e){const now=$('draft').value;setDraft(now?x+'\n'+now:x);note(why(e))}
+}
+const strip=({id,k,...p})=>p;
+async function change(p,x){try{await put(p.k,p.id,{...strip(p),x,e:Date.now()});note('');return true}catch(e){note(why(e));return false}}
+$('form').onsubmit=e=>{e.preventDefault();send()};
+$('draft').oninput=()=>{store.set('memo-draft',$('draft').value);grow()};
+const combo=e=>e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing;
+$('draft').onkeydown=e=>{if(combo(e)){e.preventDefault();send()}};
+$('days').onclick=e=>{const b=e.target.closest('[data-day]');if(b)open(b.dataset.day)};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('now').onclick=()=>open(today);
+$('jump').onchange=e=>{if(e.target.value)open(e.target.value);e.target.value=''};
+$('q').oninput=()=>{edit=reply=null;drawPosts()};
+$('copy').onclick=()=>clip(toMd(cur()));
+$('save').onclick=()=>save(`${cur()}.md`,toMd(cur()));
+$('all').onclick=()=>save(`m3m0-all-${today}.md`,keys().map(toMd).join('\n---\n\n'));
+$('posts').oninput=e=>{if(e.target.id==='editbox'&&edit)edit.x=e.target.value;if(e.target.id==='replybox'&&reply)rd[reply]=e.target.value};
+$('posts').onkeydown=e=>{const b={editbox:['ok','cancel'],replybox:['rsend','rcancel']}[e.target.id];if(!b)return;if(combo(e)){e.preventDefault();act(b[0],e.target)}else if(e.key==='Escape'&&!e.isComposing)act(b[1],e.target)};
+$('posts').onchange=e=>{
+  if(!e.target.dataset.line)return;const p=find(e.target);if(!p)return;
+  const l=p.x.split('\n'),i=+e.target.dataset.line;l[i]=l[i].replace(TASK,(_,a,b,c,d)=>a+(b===' '?'x':' ')+c+d);
+  change(p,l.join('\n')).then(ok=>{if(!ok)e.target.checked=!e.target.checked});
+};
+$('posts').onclick=e=>{const d=e.target.closest('[data-day]');if(d)return open(d.dataset.day);const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b)};
+const find=el=>{const a=el.closest('[data-id][data-k]');return a&&list(a.dataset.k).find(p=>p.id===a.dataset.id)};
+async function act(a,el){
+  const p=find(el);if(!p)return;
+  if(a==='copy')clip(p.x);
+  const focus=i=>{const t=$(i);t.style.height=Math.min(t.scrollHeight+4,innerHeight*.45)+'px';t.focus();t.setSelectionRange(t.value.length,t.value.length);t.parentNode.scrollIntoView({block:'nearest'})};
+  if(a==='edit'){edit={id:p.id,x:p.x};drawPosts(true);focus('editbox')}
+  if(a==='cancel'){edit=null;drawPosts(true)}
+  if(a==='reply'){reply=p.id;drawPosts(true);focus('replybox')}
+  if(a==='rcancel'){delete rd[p.id];reply=null;drawPosts(true)}
+  if(a==='fold'){shown.has(p.id)?shown.delete(p.id):shown.add(p.id);drawPosts(true)}
+  if(busy)return;busy=true;
+  try{
+    if(a==='ok'){const x=edit.x.trimEnd();if(x.trim()&&(x===p.x||await change(p,x))){edit=null;drawPosts(true)}}
+    if(a==='rsend'){
+      const x=(rd[p.id]||'').trimEnd();
+      if(x.trim()){const n=new Date();await put(p.k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x,r:p.id});delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true)}
+    }
+    if(a==='del'){ // 親を消すときは返信も一緒に消し、「元に戻す」でまとめて戻す
+      const all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
+      await putAll(p.k,to(()=>null));if(all.some(c=>c.id===edit?.id))edit=null;if(reply===p.id)reply=null;drawPosts(true);
+      toast(all.length>1?`メモと返信${all.length-1}件を削除しました`:p.r?'返信を削除しました':'メモを削除しました',()=>putAll(p.k,to(strip)).then(()=>drawPosts(true)).catch(e=>note(why(e))));
+    }
+  }catch(e){note(why(e))}finally{busy=false}
+}
+function tick(){const n=ymd();if(n!==today){today=n;if(sel===n)sel=null;draw()}}
+setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+
+window.m3m0={toast};
+
+/* 起動 */
+$('draft').value=store.get('memo-draft')||'';draw();grow();
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({sel,edit,reply,rd,draft:$('draft').value}));
+const restore=d=>{if(!d)return;if(d.sel&&isDay(d.sel)&&d.sel!==today)sel=d.sel;if(d.edit)edit=d.edit;if(d.reply)reply=d.reply;if(d.rd)rd=d.rd;if(d.draft&&!$('draft').value)$('draft').value=d.draft;draw();grow()};
+if(hot?.ready)hot.ready(restore);else restore(hot?.data);
+(async()=>{
+  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+  use('downloads').then(d=>{dl=d;$('save').hidden=$('all').hidden=!d});
+  const slow='メモをまだ読み込めていません。ページを再読み込みしてください。';
+  const timer=setTimeout(()=>note(slow),10000);
+  const[db,user]=await Promise.all([use('db'),use('user')]);
+  const id=await user?.id?.();
+  if(!db||!id){clearTimeout(timer);loaded=true;note('このブラウザではメモを保存できません。シークレットウィンドウなら、通常のウィンドウで開いてください。');draw();return}
+  col=db.collection('data/users/'+id);grow();
+  col.onSnapshot(s=>{
+    days={};s.docs.forEach(d=>{if(isDay(d.id))days[d.id]=d.data()?.posts||{}});
+    if(!s.metadata.fromCache){clearTimeout(timer);loaded=true;if($('note').textContent===slow)note('')}
+    else if(s.size)loaded=true;
+    draw();
+  },()=>{clearTimeout(timer);loaded=true;col=null;note('保存先との接続が切れました。ページを開き直してください。');draw();grow()});
+})();
+}
+</script>
+</body>
+</html>
