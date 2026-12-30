@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NtPwY+xR2Vo9nW3+joy9a4ejF6+XD+lp6rSjM1oxQ5g=' 'sha256-sUThzrExdap8vqlHD1IjC9qgkv63OCguX4DIPa6UMzU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ccq9UwaxakpNTEcV1tXCO8dVnzk8tnrQ9mCdLwHUZK4=' 'sha256-sUThzrExdap8vqlHD1IjC9qgkv63OCguX4DIPa6UMzU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -103,7 +103,7 @@ form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(
 #draft{flex:1;border:0;outline:0;background:none;resize:none;height:44px;max-height:34vh;padding:9px 8px;line-height:1.6}
 #note{margin:0 0 6px;font-size:14px;color:var(--red)}
 footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;font-size:13px;color:var(--sub)}
-#hint{margin:0}
+#hint,#usage{margin:0}
 #about{margin:0 0 0 auto}#about a{color:inherit}#about span,#about a{white-space:nowrap}
 @media(hover:none){#hint{display:none}}
 @media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1}}
@@ -121,7 +121,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" rows="1" aria-label="メモを入力"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p><p id="about"><span>© 2026 3x4and2</span> ・ <span id="version">v1.1.0 (dadd203)</span> ・ <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ・ <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p><p id="usage">IndexedDB の使用量: <span id="used">確認中</span></p><p id="about"><span>© 2026 3x4and2</span> ・ <span id="version">v1.2.0 (79cfdd2)</span> ・ <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ・ <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -142,7 +142,16 @@ const emit=()=>{const s={docs:Object.keys(days).sort().map(id=>({id,exists:true,
 async function load(){
   const all=await tx('readonly',s=>req(s.getAll())),out={};
   for(const{id,day,...p}of all)(out[day]??={date:day,posts:{}}).posts[id]=p;
-  days=out;emit();
+  days=out;emit();showUsage();
+}
+// ブラウザの集計値。file:// では、同じプロファイルで開いた他の HTML ファイルの分も含む。
+// quota は実際の空き容量を表さない（Chromium では使用量 + 10 GiB の固定値）ため、表示しない
+const size=b=>b<2**20?`${Math.ceil(b/1024)} KB`:b<2**30?`${(b/2**20).toFixed(1)} MB`:`${(b/2**30).toFixed(1)} GB`;
+let asked=0;
+async function showUsage(){
+  const n=++asked;let t='取得できません';
+  try{const{usageDetails:u}=await navigator.storage.estimate();if(u)t=size(u.indexedDB||0)}catch{} // 使用量が 0 のときは indexedDB の項目がない
+  if(n===asked)$('used').textContent=t; // 後から始めた確認の結果を、古い結果で上書きしない
 }
 let bus;try{bus=new BroadcastChannel('m3m0');bus.onmessage=()=>load().catch(()=>{})}catch{}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().catch(()=>{})});
@@ -181,7 +190,7 @@ $('restore').onchange=async e=>{
     await load();bus?.postMessage(1);m3m0.toast(n?`${n}件を復元しました`:'復元が必要なメモはありませんでした');
   }catch(e){console.warn('m3m0:',e);m3m0.toast('復元できませんでした')}
 };
-showStamp();
+showStamp();showUsage();
 
 const doc=d=>({get:async()=>({exists:true}),update:v=>put(d,v.posts),set:v=>put(d,v.posts)});
 const api={db:{collection:()=>({doc,onSnapshot:(f,ng)=>{subs.push(f);load().catch(ng)}})},user:{id:async()=>'local'},downloads:{save}};
