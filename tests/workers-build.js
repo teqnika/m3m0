@@ -11,13 +11,14 @@ module.exports = () => {
     return;
   }
   const out = mkdtempSync(join(tmpdir(), 'm3m0-worker-'));
-  execFileSync(bin, ['deploy', '--dry-run', '--outdir', out], {
+  execFileSync(bin, ['deploy', join('tests', 'workers-entry.js'), '--dry-run', '--outdir', out], {
     cwd: resolve(__dirname, '..'), stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
   // まとめ終えたものを動かす設定。同時に動くテストが、同じファイルを作り直さないようにする
   const config = JSON.parse(readFileSync(resolve(__dirname, '..', 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
   delete config.build;
-  writeFileSync(join(out, 'wrangler.json'), JSON.stringify({ ...config, main: 'worker.js' }));
-  process.env.M3M0_WORKER = join(out, 'worker.js');
+  delete config.ai; // サインインが要るため。workers-entry.js の代わりのものを使う
+  writeFileSync(join(out, 'wrangler.json'), JSON.stringify({ ...config, main: 'workers-entry.js' }));
+  process.env.M3M0_WORKER = join(out, 'workers-entry.js');
   return () => rmSync(out, { recursive: true });
 };

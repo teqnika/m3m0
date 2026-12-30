@@ -67,6 +67,7 @@ Cloudflare のサインインの期限が切れると、保存できなくなり
 | 名前 | 初期値 | 内容 |
 | --- | --- | --- |
 | `M3M0_PORT` | `8080` | 開くポート |
+| `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` | なし | [AI の要約](#ai-の要約サーバー版)を使うときだけ書きます |
 | `M3M0_BIND` | `127.0.0.1` | 受け付けるアドレス。`0.0.0.0` にすると、同じネットワークの端末から Cloudflare を通さずに開けます。その端末は制限できません |
 
 ### 保存先、バックアップ、更新
@@ -111,6 +112,31 @@ Node.js 22 以降と、Cloudflare のアカウントが必要です。
 - 無料プランには[1日の上限](https://developers.cloudflare.com/durable-objects/platform/pricing/)があります。画面を1日中表示していても収まる見込みですが、同じアカウントのほかの Durable Objects の分も合わせて数えます。超えると、日本時間の午前9時まで使えません。メモは消えません。
 - 1件のメモは約 8 MB までです。
 
+## AI の要約（サーバー版）
+
+「Summary」を押すと、表示している日のメモと返信を AI が短くまとめ、画面の上に表示します。単体版は外部と通信しないため使えません。
+
+- 要約は、「Copy」でコピー、「Post」でその日のメモとして投稿できます。投稿しない要約は保存せず、再読み込みすると消えます。もう一度「Summary」を押すと作り直します。
+- 投稿した要約（1行目が「# Summary」のメモ）は、次の要約に含めません。
+- 要約には間違いが含まれることがあります。大事な内容は元のメモで確認してください。
+- 1日分のメモが約6万文字を超えると要約できません。
+
+### 送る内容と費用
+
+- 「Summary」を押したときだけ、その日のメモを Cloudflare Workers AI（モデルは Google の Gemma 4）に送ります。Cloudflare は、[入力と出力を処理の後に保持せず、AI の学習にも使わない](https://developers.cloudflare.com/workers-ai/platform/data-usage/)としています。
+- [1日の無料枠](https://developers.cloudflare.com/workers-ai/platform/pricing/)（10,000 ニューロン）があり、同じアカウントのほかの Workers AI の分も合わせて数えます。3,000 文字ほどの日なら、1回で数十ニューロンの見込みです。
+- 無料枠を使い切ると、無料プランでは日本時間の午前9時まで要約できません。Workers の有料プランでは、超えた分が課金されます。メモの読み書きには影響しません。
+
+### 準備
+
+- **Cloudflare Workers 版:** 公開（`npx wrangler@4 deploy`）すると使えます。使わないときは、`wrangler.jsonc` の `ai` の行を消して公開すると、ボタンを表示しません。
+- **Docker 版:** [Workers AI の画面](https://dash.cloudflare.com/?to=/:account/ai/workers-ai)の「Use REST API」で API トークンを作り、アカウント ID と一緒に `.env` に書いて `docker compose up -d --build` を実行します。書かなければ、ボタンを表示しません。
+
+  ```
+  CLOUDFLARE_ACCOUNT_ID=アカウントID
+  CLOUDFLARE_API_TOKEN=APIトークン
+  ```
+
 ## 表記
 
 画面、通知、書き出す Markdown に m3m0 が付ける文字は、すべて英語です。日付は「Mar 10」の形で表示し、書き出す Markdown の見出しは「# 2026-03-10 (Tue)」の形にします。その下に、メモは「## 09:05」、返信は「### 09:10」の見出しで並びます。別の日に追記したものには、時刻の後に追記日を付けます。
@@ -137,7 +163,7 @@ Node.js 22 以降と、Cloudflare のアカウントが必要です。
 
 ## セキュリティ
 
-- リンクを開くとき以外、外部とは通信しません（HTML内のCSPで禁止しています）。サーバー版は、そのサーバーとだけ通信します。
+- リンクを開くとき以外、外部とは通信しません（HTML内のCSPで禁止しています）。サーバー版の画面は、そのサーバーとだけ通信します。サーバーは、「Summary」を押したときだけ、その日のメモを Cloudflare Workers AI に送ります。
 - メモの中の `https://` の URL はリンクになります。ユーザー名を含む URL など、行き先を見間違えやすいものはリンクにしません。
 - 暗号化はしていません。ディスクの暗号化（FileVault / BitLocker）を併用してください。
 - PCに保存した別のHTMLファイルを同じブラウザで開くと、そのHTMLからメモを読める可能性があります。

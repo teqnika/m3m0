@@ -34,6 +34,10 @@ function createStore({ rows, transaction }, notify) {
   return {
     rev,
     all: () => ({ rev: rev(), posts: rows('SELECT id, day, json FROM posts').map(p => ({ ...JSON.parse(p.json), id: p.id, day: p.day })) }),
+    day: day => {
+      if (!isDay(day)) throw fail(400, 'invalid_argument');
+      return rows('SELECT id, json FROM posts WHERE day=?', day).map(p => ({ ...JSON.parse(p.json), id: p.id }));
+    },
     // 投稿、編集、削除。base は、端末が最後に見た版。ほかの端末で変わっていたら、何も書かずに conflict を返す
     put({ day, posts, base }) {
       if (!isDay(day) || !isObject(posts) || !isObject(base)) throw fail(400, 'invalid_argument');

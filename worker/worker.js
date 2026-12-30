@@ -3,6 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import memos from '../server/memos.js';
 import page from './page.gen.js';
+import summary from '../server/summary.js';
 
 const { SCHEMA, createStore, fail, isObject } = memos;
 const encoder = new TextEncoder();
@@ -38,14 +39,16 @@ export class Memos extends DurableObject {
       transaction: f => ctx.storage.transactionSync(f),
     }, rev => this.send(`data: ${rev}\n\n`));
     this.streams = new Set();
+    this.ai = env.AI;
   }
 
   async fetch(req) {
     try {
       switch (`${req.method} ${new URL(req.url).pathname}`) {
-        case 'GET /api/posts': return json(200, this.store.all());
+        case 'GET /api/posts': return json(200, { ...this.store.all(), ai: !!this.ai }); // ai: 要約を使えるか
         case 'POST /api/posts': return json(200, this.store.put(await read(req)));
         case 'POST /api/restore': return json(200, this.store.merge(await read(req)));
+        case 'POST /api/summary': return json(200, await summary.summarize(this.ai, this.store.day((await read(req)).day)));
         case 'GET /api/events': return this.events();
       }
       throw fail(404, 'not_found');
