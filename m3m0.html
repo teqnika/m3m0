@@ -2,17 +2,47 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zx0j/fI88aQs1nbCLytlfQBrDHVXP8BIuOasua04KCQ=' 'sha256-BjodZXwysM7ld29ratsm6h+Ed6QdjZgHntp1vjWigKA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vu5iaKNM9HaAyRSM3qr48XK/RIDjzuYSrAn84Fw258E=' 'sha256-zx0j/fI88aQs1nbCLytlfQBrDHVXP8BIuOasua04KCQ=' 'sha256-BjodZXwysM7ld29ratsm6h+Ed6QdjZgHntp1vjWigKA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+/* 配色。描画の前に決めるため、head に置く。値が空（Auto）のときは OS の設定に従う。
+   file:// では localStorage がまれに空に見え、書いた値も残らないことがある（Chromium 159 で確認）。
+   そのため IndexedDB にも保存し、読めたらそちらに合わせる */
+{
+const key='m3m0-theme',root=document.documentElement,ok=t=>t==='light'||t==='dark'?t:'';
+let now='',changed=false;
+const show=()=>{const s=document.getElementById('theme');if(s)s.value=now};
+const apply=t=>{now=ok(t);if(now)root.dataset.theme=now;else delete root.dataset.theme;show()};
+const db=(mode,f)=>new Promise((done,fail)=>{
+  const q=indexedDB.open('m3m0-settings',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('settings');
+  q.onerror=()=>fail(q.error);
+  q.onsuccess=()=>{const d=q.result,t=d.transaction('settings',mode),r=f(t.objectStore('settings'));t.oncomplete=()=>{d.close();done(r.result)};t.onabort=()=>{d.close();fail(t.error)}};
+});
+try{apply(localStorage.getItem(key))}catch{}
+// テーマを選ぶまでは、読み取りのためだけに空のデータベース（約 72 KB）を作らない
+Promise.resolve().then(()=>indexedDB.databases()).then(l=>l.some(d=>d.name==='m3m0-settings')?db('readonly',s=>s.get(key)):undefined).then(t=>{if(t!==undefined&&!changed)apply(t)}).catch(()=>{});
+let bus;try{bus=new BroadcastChannel(key);bus.onmessage=e=>{changed=true;apply(e.data)}}catch{}
+document.addEventListener('DOMContentLoaded',()=>{
+  show();
+  document.getElementById('theme').onchange=e=>{
+    changed=true;apply(e.target.value);
+    try{localStorage.setItem(key,now)}catch{}
+    db('readwrite',s=>s.put(now,key)).catch(()=>{});
+    bus?.postMessage(now);
+  };
+});
+}
+</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef1f0,#0d1416);--card:light-dark(#fff,#162023);--ink:light-dark(#14161a,#e8eeee);--sub:light-dark(#586164,#9dabae);--rule:light-dark(#d5dbda,#2b383b);--teal:light-dark(#0b5d63,#7fd0d3);--on:light-dark(#fff,#0d1416);--side:light-dark(#0b5d63,#08393d);--red:light-dark(#a92b1d,#ff9c8c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP","Hiragino Sans",sans-serif;display:grid;grid-template-columns:clamp(76px,25%,300px) minmax(0,1fr);overflow:hidden}
-button,input,textarea{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 ::placeholder{color:var(--sub);opacity:1}
 button:disabled{opacity:.45;cursor:default}
@@ -29,7 +59,7 @@ aside{background:var(--side);color:#fff;display:flex;flex-direction:column;overf
 #days h2{margin:0;padding:16px 16px 4px;font-size:14px;font-weight:500;color:#bfe0e1}
 #days button{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 12px;align-items:center;width:100%;min-height:60px;padding:8px 16px;text-align:left;color:#fff}
 #days button:hover{background:#ffffff1a}
-#days button[aria-current]{background:#fff;color:#0b4a4f}
+#days button[aria-current]{background:light-dark(#fff,var(--card));color:light-dark(#0b4a4f,var(--teal));box-shadow:inset 4px 0 light-dark(transparent,var(--teal))}
 #days b{font-size:30px;font-weight:400;line-height:1;text-align:right}
 #days span{font-size:14px;line-height:1.4}
 #days i{display:block;font-style:normal;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -49,7 +79,10 @@ aside{background:var(--side);color:#fff;display:flex;flex-direction:column;overf
 <style>
 main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;overflow:hidden}
 header{background:var(--card);border-bottom:1px solid var(--rule);padding:14px clamp(12px,2.5vw,28px) 12px}
-#brand{margin:0 0 2px;font-size:15px;font-weight:700;line-height:1.3;letter-spacing:.04em;color:var(--teal)}
+.top1{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.top1 label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
+#theme{height:32px;padding:0 4px;border:1px solid var(--sub);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+#brand{margin:0;font-size:15px;font-weight:700;line-height:1.3;letter-spacing:.04em;color:var(--teal)}
 h1{margin:0;font-size:clamp(23px,3.4vw,34px);font-weight:400;line-height:1.2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
 h1 small{font:14px "Noto Sans JP",sans-serif;color:var(--sub)}
 .nav{display:flex;align-items:center;gap:6px}
@@ -113,7 +146,7 @@ form{position:relative}
 </style>
 <main>
 <header>
-<p id="brand">m3m0</p>
+<div class="top1"><p id="brand">m3m0</p><label>Theme<select id="theme" autocomplete="off"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
 <div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button></div>
 <div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="copy">Copy MD</button><button class="btn" id="save">Save .md</button></div>
 </header>
@@ -121,7 +154,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.3.1 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.4.1 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>

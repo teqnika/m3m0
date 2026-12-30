@@ -414,3 +414,73 @@ test('キーボードだけで投稿、編集、削除、取り消しができ�
   await page.keyboard.press('Enter');
   await expect(body(page)).toHaveText(['キーで投稿と編集']);
 });
+
+const LIGHT = 'rgb(238, 241, 240)', DARK = 'rgb(13, 20, 22)';
+const background = (page, color) => expect(page.locator('body')).toHaveCSS('background-color', color);
+
+test('テーマを選ぶと配色が変わり、別のタブにも反映される', async ({ page, context }) => {
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  await expect(theme.locator('option')).toHaveText(['Auto', 'Light', 'Dark']);
+  // Auto は OS の設定に従う
+  await expect(theme).toHaveValue('');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await background(page, DARK);
+  // OS の設定より、選んだテーマを優先する
+  await theme.selectOption('Light');
+  await background(page, LIGHT);
+  const tab = await context.newPage(); // OS の設定はライト
+  await tab.goto(URL_);
+  await expect(tab.locator('#theme')).toHaveValue('light');
+  await theme.selectOption('Dark');
+  await background(page, DARK);
+  await expect(tab.locator('#theme')).toHaveValue('dark');
+  await background(tab, DARK);
+  // Auto に戻すと、どちらのタブもそれぞれの OS の設定に従う
+  await theme.selectOption('Auto');
+  await background(page, DARK);
+  await expect(tab.locator('#theme')).toHaveValue('');
+  await background(tab, LIGHT);
+});
+
+test('選んだテーマが再読み込み後も残り、localStorage を読めなくても戻る', async ({ page }) => {
+  // 選んだ直後の数ミリ秒で再読み込みすると IndexedDB への書き込みが間に合わないため、保存を待つ
+  const saved = value => expect.poll(() => page.evaluate(() => new Promise(done => {
+    const q = indexedDB.open('m3m0-settings', 1);
+    q.onsuccess = () => {
+      const r = q.result.transaction('settings').objectStore('settings').get('m3m0-theme');
+      r.onsuccess = () => { q.result.close(); done(r.result); };
+    };
+  }))).toBe(value);
+  await page.locator('#theme').selectOption('Dark');
+  await saved('dark');
+  await page.reload();
+  await expect(page.locator('#theme')).toHaveValue('dark');
+  await background(page, DARK);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('#theme')).toHaveValue('dark');
+  await background(page, DARK);
+  await page.locator('#theme').selectOption('Auto');
+  await saved('');
+  await page.reload();
+  await expect(page.locator('#theme')).toHaveValue('');
+  await background(page, LIGHT);
+});
+
+test('保存したテーマは body ができる前に決まり、不正な値は使わない', async ({ page }) => {
+  await page.addInitScript(() => {
+    // localStorage がまれに空に見える Chromium の動作に左右されないよう、読み取りの結果を固定する
+    const value = new URLSearchParams(location.search).get('theme');
+    Storage.prototype.getItem = key => (key === 'm3m0-theme' ? value : null);
+    new MutationObserver((_, o) => {
+      if (!document.body) return;
+      window.themeAtBody = document.documentElement.dataset.theme || '';
+      o.disconnect();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  for (const [value, expected] of [['dark', 'dark'], ['light', 'light'], ['x', '']]) {
+    await page.goto(`${URL_}?theme=${value}`);
+    expect(await page.evaluate(() => window.themeAtBody)).toBe(expected);
+    await expect(page.locator('#theme')).toHaveValue(expected);
+  }
+});
