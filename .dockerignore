@@ -2,3 +2,5 @@
 !m3m0.html
 !server/server.js
 !server/client.js
+!server/memos.js
+!server/page.js

@@ -1,4 +1,4 @@
-/* サーバー版の保存先。server.js が m3m0.html の保存層の前に差し込む。単体版には入らない */
+/* サーバー版の保存先。page.js が m3m0.html の保存層の前に差し込む。単体版には入らない */
 {
 const $=i=>document.getElementById(i),ver=p=>p.e||p.t;
 let cache=null,rev=-1,skip=false,changed=()=>{},es=null,retry;
@@ -27,7 +27,18 @@ async function put(day,posts){
   for(const[id,p]of Object.entries(posts))p?cache.set(id,{...p,id,day}):cache.delete(id);
   if(j.rev===rev+1){rev=j.rev;skip=true} // 番号が飛んでいたら、ほかの端末の変更もあるので読み直す
 }
-const merge=async posts=>(await call('/api/restore',{posts})).n;
+// 復元。サーバーが1回に受け取れる量に限りがあるため、大きいときは分けて送る。途中で失敗しても、もう一度復元すれば続きから入る
+async function merge(posts){
+  let n=0,part=[],size=0;
+  const send=async()=>{n+=(await call('/api/restore',{posts:part})).n;part=[];size=0};
+  for(const p of posts){
+    const s=JSON.stringify(p).length;
+    if(part.length&&size+s>2e6)await send();
+    part.push(p);size+=s;
+  }
+  if(part.length||!n)await send();
+  return n;
+}
 // ほかの端末での変更を受け取る。同時に使える接続の数に限りがあるため、見えていないタブでは切る
 function listen(){
   clearTimeout(retry);

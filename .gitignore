@@ -4,3 +4,6 @@ m3m0-backup-*.json
 # サーバー版のメモと設定（公開リポジトリに含めない）
 server/data/
 .env
+# Workers 版の作業用ファイル
+worker/page.gen.js
+.wrangler/
