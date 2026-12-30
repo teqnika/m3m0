@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-eO8xOtaLQAcaRMqTyZFh1ZZmtbihWd0HBYcoqtBx6W4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-XUjrKwR59efwiomURbe6clouhEvu1YEv9DdrXHm5w8A='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -161,7 +161,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.10.0 (861bc53)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.11.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -417,8 +417,16 @@ $('summary').onclick=async e=>{
   if(a==='copy')return clip(s.text);
   if(a==='post'){
     if(s.busy)return;s.busy=true;
-    const n=new Date();
-    try{await put(k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x:`${SUMMARY}\n\n${s.text}`});note('');toast('Posted');$('log').scrollTop=0}
+    // 前の要約を置き換える。id を引き継ぐので、前の要約への返信も残る。要約が2つ以上あれば、最後の1つにまとめる
+    const n=new Date(),all=list(k),old=all.filter(isSum),id=old.at(-1)?.id||newId(n),gone=old.slice(0,-1),posts={},undo={};
+    for(const p of gone)posts[p.id]=null;
+    for(const p of all)if(gone.some(g=>g.id===p.r))posts[p.id]={...strip(p),r:id};
+    posts[id]={t:n.getTime(),h:hm(n),d:ymd(n),x:`${SUMMARY}\n\n${s.text}`};
+    for(const p of all)if(p.id in posts)undo[p.id]=strip(p);
+    try{
+      await putAll(k,posts);note('');$('log').scrollTop=0;
+      if(old.length)toast('Summary replaced',()=>putAll(k,undo).then(()=>drawPosts(true)).catch(e=>note(why(e))));else toast('Posted');
+    }
     catch(e){s.busy=false;return note(why(e))}
   }
   if(sums.get(k)===s)sums.delete(k);
