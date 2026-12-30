@@ -4,9 +4,11 @@ const { mkdirSync } = require('node:fs');
 const http = require('node:http');
 const { join, resolve } = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { get } = require('./get.js');
 const { SCHEMA, createStore, fail, isObject } = require('./memos.js');
 const buildPage = require('./page.js');
 const { summarize, rest } = require('./summary.js');
+const { addTitles } = require('./titles.js');
 
 const DATA = process.env.M3M0_DATA || resolve(__dirname, 'data');
 const PORT = Number(process.env.PORT ?? 8080);
@@ -63,7 +65,11 @@ const routes = {
   'GET /': (req, res) => send(res, 200, 'text/html; charset=utf-8', page.html, { 'Content-Security-Policy': page.csp }),
   'GET /healthz': (req, res) => { store.rev(); send(res, 200, 'text/plain', 'ok'); },
   'GET /api/posts': (req, res) => json(res, 200, { ...store.all(), ai: !!ai }), // ai: 要約を使えるか
-  'POST /api/posts': async (req, res) => json(res, 200, store.put(await read(req))),
+  'POST /api/posts': async (req, res) => {
+    const v = await read(req);
+    json(res, 200, store.put(v));
+    addTitles(store, Object.keys(v.posts), get).catch(e => console.error('m3m0:', e));
+  },
   'POST /api/restore': async (req, res) => json(res, 200, store.merge(await read(req))),
   'POST /api/summary': async (req, res) => json(res, 200, await summarize(ai, store.day((await read(req)).day))),
   'GET /api/events': (req, res) => {
