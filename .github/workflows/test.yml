@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      issues: write # PR 本文の「Closes #番号」で issue を閉じるために必要
+      issues: write
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -65,6 +65,23 @@ jobs:
           else
             echo "マージされていないコミットがあるため、削除しません"
           fi
+      # GITHUB_TOKEN によるマージでは「Closes #番号」が働かないため、PR に紐付いた issue を明示的に閉じる
+      - run: |
+          numbers=$(gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  closingIssuesReferences(first: 50) {
+                    nodes { number state repository { nameWithOwner } }
+                  }
+                }
+              }
+            }' --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
+              | select(.state == "OPEN" and .repository.nameWithOwner == env.REPO) | .number')
+          echo "閉じる issue: ${numbers:-なし}"
+          for n in $numbers; do
+            gh api -X PATCH "repos/$REPO/issues/$n" -f state=closed -f state_reason=completed --jq .state
+          done
 
   # 手動で main にマージされた PR のブランチを削除する（自動マージでは closed のワークフローが起動しないため、上で削除する）
   cleanup:
