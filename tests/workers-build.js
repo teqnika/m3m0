@@ -14,6 +14,16 @@ module.exports = () => {
   execFileSync(bin, ['deploy', '--dry-run', '--outdir', out], {
     cwd: resolve(__dirname, '..'), stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
+  // site.test への通信だけを、pages.js の内容に替える
+  const file = join(out, 'worker.js');
+  writeFileSync(file, `{
+  const pages = ${JSON.stringify(require('./pages.js'))}, real = globalThis.fetch;
+  globalThis.fetch = async (u, o) => {
+    const p = pages[u];
+    return p ? new Response(Uint8Array.from(atob(p.body), c => c.charCodeAt(0)), { status: p.status, headers: p.headers }) : real(u, o);
+  };
+}
+${readFileSync(file, 'utf8')}`);
   // まとめ終えたものを動かす設定。同時に動くテストが、同じファイルを作り直さないようにする
   const config = JSON.parse(readFileSync(resolve(__dirname, '..', 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
   delete config.build;

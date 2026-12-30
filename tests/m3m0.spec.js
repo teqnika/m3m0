@@ -436,6 +436,15 @@ test('行き先を見間違えやすい URL はリンクにしない', async ({ 
   await expect(body(page)).toContainText('https://example.com@evil.example/');
 });
 
+test('長い URL は 40 文字に短縮し、ホスト名は途中で切らない', async ({ page }) => {
+  const u = `https://example.com/${'a'.repeat(50)}`, host = `https://www.example.com.${'long.'.repeat(8)}example`, fit = `https://example.com/${'b'.repeat(20)}`;
+  await post(page, `${u} ${host}/path ${fit}`);
+  await expect(body(page).locator('a')).toHaveText([`https://example.com/${'a'.repeat(19)}…`, `${host}…`, fit]);
+  await expect(body(page).locator('a').first()).toHaveAttribute('href', u);
+  await expect(body(page).locator('a').first()).toHaveAttribute('title', u);
+  expect((await download(page, '#save')).text).toContain(u);
+});
+
 for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
   test(`${width}px・${colorScheme} で、はみ出さず、コントラスト比が 4.5:1 以上`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });

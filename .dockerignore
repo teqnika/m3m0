@@ -4,3 +4,5 @@
 !server/client.js
 !server/memos.js
 !server/page.js
+!server/titles.js
+!server/get.js

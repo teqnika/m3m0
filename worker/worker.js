@@ -2,6 +2,7 @@
 // 認証はない。アクセスできる人は Cloudflare Access で制限する。
 import { DurableObject } from 'cloudflare:workers';
 import memos from '../server/memos.js';
+import titles from '../server/titles.js';
 import page from './page.gen.js';
 
 const { SCHEMA, createStore, fail, isObject } = memos;
@@ -28,6 +29,12 @@ async function read(req) {
   throw fail(400, 'invalid_argument');
 }
 
+// Workers からは、手元のネットワークの中の機器にはつながらない。転送先は titles.js が確かめるため、自動では追わない
+async function get(url, signal) {
+  const r = await fetch(url, { signal, redirect: 'manual', headers: titles.HEADERS });
+  return { status: r.status, location: r.headers.get('location'), type: r.headers.get('content-type') || '', body: r.body, cancel: () => r.body?.cancel() };
+}
+
 export class Memos extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -44,7 +51,11 @@ export class Memos extends DurableObject {
     try {
       switch (`${req.method} ${new URL(req.url).pathname}`) {
         case 'GET /api/posts': return json(200, this.store.all());
-        case 'POST /api/posts': return json(200, this.store.put(await read(req)));
+        case 'POST /api/posts': {
+          const v = await read(req), result = this.store.put(v);
+          this.ctx.waitUntil(titles.addTitles(this.store, Object.keys(v.posts), get).catch(e => console.error('m3m0:', e)));
+          return json(200, result);
+        }
         case 'POST /api/restore': return json(200, this.store.merge(await read(req)));
         case 'GET /api/events': return this.events();
       }

@@ -14,7 +14,7 @@ let data, child, url, errors, contexts;
 
 const workers = () => test.info().project.name === 'workers';
 async function start(port = 0) {
-  child = spawn(process.execPath, [workers() ? join(__dirname, 'workers.js') : resolve(__dirname, '..', 'server', 'server.js')], {
+  child = spawn(process.execPath, workers() ? [join(__dirname, 'workers.js')] : ['-r', join(__dirname, 'fake-https.js'), resolve(__dirname, '..', 'server', 'server.js')], {
     env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'],
     detached: true, // Workers 版は子プロセス（workerd）も動かすため、まとめて止める
   });
@@ -214,6 +214,67 @@ test('1回の上限より大きいバックアップも、分けて送って復�
   expect(sizes.length).toBeGreaterThan(1);
   expect(Math.max(...sizes)).toBeLessThan(16 * 2 ** 20);
   expect((await posts()).map(p => [p.id, p.x.length]).sort()).toEqual(Object.entries(list).map(([id, p]) => [id, p.x.length]).sort());
+});
+
+test('投稿した URL のタイトルを表示し、別の端末にも出る。本文は変えない', async ({ context, browser }) => {
+  const a = await open(context), b = await device(browser);
+  const u = 'https://site.test/article?id=1&x=2', x = `見る ${u}\n- [ ] https://site.test/moved`;
+  await post(a, x);
+  for (const p of [a, b]) {
+    await expect(body(p).locator('a')).toHaveText(['記事の&タイトル <b>', '記事の&タイトル <b>']);
+    await expect(body(p).locator('small')).toHaveText(['site.test', 'site.test']);
+    await expect(body(p).locator('a').first()).toHaveAttribute('href', u);
+    await expect(body(p).locator('a').first()).toHaveAttribute('title', u);
+  }
+  expect((await posts())[0].x).toBe(x);
+  await a.reload();
+  await expect(body(a).locator('a').first()).toHaveText('記事の&タイトル <b>');
+  // 編集で足した URL も取得し、消した URL のタイトルは残さない
+  await edit(a, 'https://site.test/sjis');
+  await a.locator('[data-a=ok]').click();
+  await expect(body(b).locator('a')).toHaveText(['日本']);
+  const titles = async () => (await (await api('/api/posts')).json()).titles;
+  expect(await titles()).toEqual({ 'https://site.test/sjis': '日本' });
+  await a.locator('[data-a=del]').click();
+  await expect(cards(b)).toHaveCount(0);
+  expect(await titles()).toEqual({});
+});
+
+test('タイトルを取得できない URL は、短縮して表示する', async ({ context }) => {
+  const page = await open(context), q = `?q=${'a'.repeat(60)}`;
+  // 最後の1件のタイトルが出たら、ほかの取得も終わっている（まとめて保存するため）
+  await post(page, ['missing', 'file.pdf', 'plain'].map(p => `https://site.test/${p}`).join(' ') + ` \`https://site.test/moved\` https://none.invalid/${q} https://site.test/sjis`);
+  await expect(body(page).locator('a').last()).toHaveText('日本');
+  await expect(body(page).locator('a')).toHaveText(['https://site.test/missing', 'https://site.test/file.pdf', 'https://site.test/plain', `https://none.invalid/?q=${'a'.repeat(15)}…`, '日本']);
+});
+
+test('内部のネットワークのアドレスには、タイトルを取りに行かない', async () => {
+  test.skip(workers(), 'Workers からは、手元のネットワークにつながらない');
+  const { get, isPublic } = require('../server/get.js');
+  for (const a of ['127.0.0.1', '10.1.2.3', '172.31.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::']) expect(isPublic(a), a).toBe(false);
+  for (const a of ['8.8.8.8', '172.32.0.1', '2606:4700:4700::1111']) expect(isPublic(a), a).toBe(true);
+  let hits = 0;
+  const s = require('node:net').createServer(c => { hits++; c.destroy(); }).listen(0, '127.0.0.1');
+  await once(s, 'listening');
+  const { port } = s.address();
+  for (const h of ['127.0.0.1', 'localhost', '2130706433', '[::ffff:127.0.0.1]']) await expect(get(`https://${h}:${port}/`, AbortSignal.timeout(3000)), h).rejects.toThrow('公開されていないアドレス');
+  s.close();
+  expect(hits).toBe(0);
+});
+
+test('タイトルの読み取りが、壊れたページや大きなページでも止まらない', async () => {
+  const { findTitle, fetchTitle, links } = require('../server/titles.js');
+  expect(findTitle('<svg><title>図</title></svg><TITLE>A&#x3042;&unknown;\u202eB</TITLE>')).toBe('Aあ&unknown;B');
+  expect(findTitle('<title>閉じない')).toBe('');
+  for (const s of ['<!--', '<script>', '<title ', '<svg>']) {
+    const t = Date.now();
+    findTitle(s.repeat(3e5));
+    expect(Date.now() - t, s).toBeLessThan(2000);
+  }
+  let hops = 0;
+  expect(await fetchTitle('https://loop.test/', async () => { hops++; return { status: 302, location: '/', type: '', cancel() {} }; })).toBe('');
+  expect(hops).toBe(6);
+  expect(links('```\nhttps://a.test/\n```\n`https://b.test/` https://c.test@d.test/ https://e.test/ https://e.test/')).toEqual(['https://e.test/']);
 });
 
 test('360px 幅で、保存先の表示がはみ出さない', async ({ context }) => {

@@ -1,7 +1,10 @@
 // メモの確認と保存。Docker 版（server.js）と Cloudflare Workers 版（worker/worker.js）で共通に使う。
 // SQLite の開き方だけが違うため、rows（SQL を実行して行を返す）と transaction を受け取る。
+const { links } = require('./titles.js');
+
 const SCHEMA = `CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, day TEXT NOT NULL, ver INTEGER NOT NULL, json TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS titles(id TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, PRIMARY KEY(id, url)) STRICT;
 INSERT OR IGNORE INTO meta VALUES('rev', 0);`;
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
 
@@ -24,8 +27,18 @@ function createStore({ rows, transaction }, notify) {
   const rev = () => rows("SELECT value FROM meta WHERE key='rev'")[0].value; // 変更のたびに増える番号
   const bump = () => rows("UPDATE meta SET value=value+1 WHERE key='rev'");
   const ver = id => rows('SELECT ver FROM posts WHERE id=?', id)[0]?.ver ?? null;
-  const write = (id, day, p) => rows('INSERT INTO posts VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET day=excluded.day, ver=excluded.ver, json=excluded.json',
-    id, day, version(p), JSON.stringify(p));
+  // リンク先のタイトル。メモの本文には入れず、メモから URL が消えたら一緒に消す
+  const titled = id => rows('SELECT url FROM titles WHERE id=?', id).map(r => r.url);
+  function prune(id, text) {
+    const old = titled(id), now = old.length ? links(text) : [];
+    for (const u of old) if (!now.includes(u)) rows('DELETE FROM titles WHERE id=? AND url=?', id, u);
+  }
+  const linksOf = id => { const r = rows('SELECT json FROM posts WHERE id=?', id)[0]; return r ? links(JSON.parse(r.json).x) : []; };
+  function write(id, day, p) {
+    rows('INSERT INTO posts VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET day=excluded.day, ver=excluded.ver, json=excluded.json',
+      id, day, version(p), JSON.stringify(p));
+    prune(id, p.x);
+  }
   function change(f) {
     const before = rev(), result = transaction(f), now = rev();
     if (now !== before) notify(now);
@@ -33,7 +46,17 @@ function createStore({ rows, transaction }, notify) {
   }
   return {
     rev,
-    all: () => ({ rev: rev(), posts: rows('SELECT id, day, json FROM posts').map(p => ({ ...JSON.parse(p.json), id: p.id, day: p.day })) }),
+    all: () => ({ rev: rev(), posts: rows('SELECT id, day, json FROM posts').map(p => ({ ...JSON.parse(p.json), id: p.id, day: p.day })),
+      titles: Object.fromEntries(rows('SELECT url, title FROM titles').map(r => [r.url, r.title])) }),
+    untitled: ids => ids.flatMap(id => { const old = titled(id); return linksOf(id).filter(u => !old.includes(u)).map(url => ({ id, url })); }),
+    // 取得している間に、メモが消されたり URL が変わったりしていたら、保存しない
+    setTitles(list) {
+      change(() => {
+        let n = 0;
+        for (const { id, url, title } of list) if (linksOf(id).includes(url)) { rows('INSERT OR REPLACE INTO titles VALUES(?,?,?)', id, url, title); n++; }
+        if (n) bump();
+      });
+    },
     // 投稿、編集、削除。base は、端末が最後に見た版。ほかの端末で変わっていたら、何も書かずに conflict を返す
     put({ day, posts, base }) {
       if (!isDay(day) || !isObject(posts) || !isObject(base)) throw fail(400, 'invalid_argument');
@@ -45,7 +68,7 @@ function createStore({ rows, transaction }, notify) {
         for (const [id, p] of list) {
           const now = ver(id);
           if (now !== (base[id] ?? null) && !(p === null && now === null)) throw fail(409, 'conflict');
-          if (p) write(id, day, p); else rows('DELETE FROM posts WHERE id=?', id);
+          if (p) write(id, day, p); else { rows('DELETE FROM posts WHERE id=?', id); prune(id, ''); }
         }
         bump();
         return { rev: rev() };
