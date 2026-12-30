@@ -13,7 +13,7 @@
 ## 守ること
 
 - **単一ファイル:** HTML、CSS、JavaScript を `m3m0.html` に収める。外部ライブラリ、CDN、Web フォントは使わない。サーバー版も npm パッケージを使わず、Node.js と Workers の標準機能だけで作る。`wrangler` は公開とテストにだけ使う。
-- **外部通信なし:** 利用者がリンクを開くとき以外、通信しない。CSP は `default-src 'none'` とし、`connect-src` を加えない。localtaskmgr にある新しい版の自動確認は、この方針と合わないため引き継いでいない。サーバー版だけは、`server/page.js` が画面を作るときに `connect-src 'self'` を加え、自分のサーバーとだけ通信する。サーバーは、投稿された URL のタイトルを取得するときだけ外部と通信する（利用者の要望）。
+- **外部通信なし:** 利用者がリンクを開くとき以外、通信しない。CSP は `default-src 'none'` とし、`connect-src` を加えない。localtaskmgr にある新しい版の自動確認は、この方針と合わないため引き継いでいない。サーバー版だけは、`server/page.js` が画面を作るときに `connect-src 'self'` を加え、自分のサーバーとだけ通信する。サーバーが外部と通信するのは、投稿された URL のタイトルを取得するとき（利用者の要望）と、利用者が「Summary」を押してその日のメモを Cloudflare Workers AI に送るとき（利用者の決定。自動では送らない）だけにする。
 - **データを失わない:** 公開済みのすべての版のメモ、下書き、バックアップを引き継ぐ。保存の形を変えるときは、旧版のタブと同時に使われる場合も考える。復元は今あるメモを消さない。
 - **安全な表示:** 利用者の入力や読み込んだ値を `innerHTML` に渡すときは、必ず `esc()` を通す。通さずに済むなら `textContent` を使う。
 - **使いやすさ:** 360px 幅で横にはみ出さず、キーボードだけでも操作できること。ライト/ダークとも文字のコントラスト比は 4.5:1 以上とし、色だけで情報を伝えない。
@@ -30,6 +30,7 @@
 - メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は、localStorage と IndexedDB（`m3m0-settings`）の両方に置き、新しいほうを使う。`file://` では localStorage がまれに空に見え、書いた値も残らないため。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
 - サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。
 - 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
+- AI の要約は `server/summary.js` にまとめ、サーバー版だけで使う（利用者の決定）。Workers 版は `AI` バインディング、Docker 版は REST API で呼ぶ。メモの内容はログに出さない。テストでは本物の Workers AI を呼ばない（`tests/workers-entry.js`）。
 - リンク先のタイトルは `server/titles.js` で取得し、メモとは別の表（`titles`）に置く。本文、バックアップ、競合の判定には影響させない。リンクにする URL の条件は、`m3m0.html` の `INLINE`、`link` と `titles.js` の `links` でそろえる。Docker 版は `server/get.js` で、公開されていないアドレスへの接続を防ぐ。転送先も同じように確かめるので、この確認を通らない `fetch` に替えない。
 - サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。`compose.yaml` の初期設定では、起動した PC の外に公開しない。
 - `wrangler.jsonc` の `name`、`class_name`、`migrations` の既存の行は変えない。変えると、公開済みの Workers 版のメモを読めなくなる。

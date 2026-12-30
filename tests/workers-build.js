@@ -11,11 +11,11 @@ module.exports = () => {
     return;
   }
   const out = mkdtempSync(join(tmpdir(), 'm3m0-worker-'));
-  execFileSync(bin, ['deploy', '--dry-run', '--outdir', out], {
+  execFileSync(bin, ['deploy', join('tests', 'workers-entry.js'), '--dry-run', '--outdir', out], {
     cwd: resolve(__dirname, '..'), stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
   // site.test への通信だけを、pages.js の内容に替える
-  const file = join(out, 'worker.js');
+  const file = join(out, 'workers-entry.js');
   writeFileSync(file, `{
   const pages = ${JSON.stringify(require('./pages.js'))}, real = globalThis.fetch;
   globalThis.fetch = async (u, o) => {
@@ -27,7 +27,8 @@ ${readFileSync(file, 'utf8')}`);
   // まとめ終えたものを動かす設定。同時に動くテストが、同じファイルを作り直さないようにする
   const config = JSON.parse(readFileSync(resolve(__dirname, '..', 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
   delete config.build;
-  writeFileSync(join(out, 'wrangler.json'), JSON.stringify({ ...config, main: 'worker.js' }));
-  process.env.M3M0_WORKER = join(out, 'worker.js');
+  delete config.ai; // サインインが要るため。workers-entry.js の代わりのものを使う
+  writeFileSync(join(out, 'wrangler.json'), JSON.stringify({ ...config, main: 'workers-entry.js' }));
+  process.env.M3M0_WORKER = join(out, 'workers-entry.js');
   return () => rmSync(out, { recursive: true });
 };

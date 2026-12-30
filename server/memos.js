@@ -46,6 +46,10 @@ function createStore({ rows, transaction }, notify) {
   }
   return {
     rev,
+    day: day => {
+      if (!isDay(day)) throw fail(400, 'invalid_argument');
+      return rows('SELECT id, json FROM posts WHERE day=?', day).map(p => ({ ...JSON.parse(p.json), id: p.id }));
+    },
     all: () => ({ rev: rev(), posts: rows('SELECT id, day, json FROM posts').map(p => ({ ...JSON.parse(p.json), id: p.id, day: p.day })),
       titles: Object.fromEntries(rows('SELECT url, title FROM titles').map(r => [r.url, r.title])) }),
     untitled: ids => ids.flatMap(id => { const old = titled(id); return linksOf(id).filter(u => !old.includes(u)).map(url => ({ id, url })); }),

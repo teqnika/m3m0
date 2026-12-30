@@ -3,6 +3,7 @@
 const { test, expect } = require('playwright/test');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { createServer } = require('node:http');
 const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -10,12 +11,12 @@ const { pathToFileURL } = require('node:url');
 
 const at = hm => new Date(`2026-03-10T${hm}:00+09:00`);
 const T = at('08:00').getTime();
-let data, child, url, errors, contexts;
+let ai, data, child, url, errors, contexts;
 
 const workers = () => test.info().project.name === 'workers';
-async function start(port = 0) {
+async function start(port = 0, env = {}) {
   child = spawn(process.execPath, workers() ? [join(__dirname, 'workers.js')] : ['-r', join(__dirname, 'fake-https.js'), resolve(__dirname, '..', 'server', 'server.js')], {
-    env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'inherit'],
     detached: true, // Workers 版は子プロセス（workerd）も動かすため、まとめて止める
   });
   const [line] = await once(child.stdout, 'data');
@@ -292,4 +293,87 @@ test('http:// で開いて navigator.clipboard を使えなくても、コピー
   await page.locator('#copy').click();
   await expect(page.locator('#toast span')).toHaveText('Copied');
   expect(await page.evaluate(() => window.copied)).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\nコピーする\n');
+});
+
+/* AI の要約。本物の Workers AI は使わない。Workers 版は workers-entry.js、Docker 版はここで立てるサーバーが、受け取ったメモをそのまま返す */
+async function startWithAI() {
+  if (workers()) return () => {};
+  ai = createServer(async (req, res) => {
+    const parts = []; for await (const c of req) parts.push(c);
+    const { messages } = JSON.parse(Buffer.concat(parts)), text = messages.at(-1).content;
+    const ok = req.headers.authorization === 'Bearer token' && req.url === '/accounts/account/ai/run/@cf/google/gemma-4-26b-a4b-it';
+    const error = !ok ? [401, 10000] : text.includes('LIMIT') ? [429, 3036] : null;
+    res.writeHead(error ? error[0] : 200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(error ? { success: false, errors: [{ code: error[1], message: 'error' }] }
+      : { success: true, result: { choices: text.includes('BROKEN') ? [] : [{ message: { content: `@cf/google/gemma-4-26b-a4b-it\n${text}` }, finish_reason: 'stop' }] } }));
+  }).listen(0, '127.0.0.1');
+  await once(ai, 'listening');
+  await stop();
+  await start(0, { CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_API_TOKEN: 'token', M3M0_AI_API: `http://127.0.0.1:${ai.address().port}` });
+  return () => ai.close();
+}
+
+test('その日のメモだけを AI に送り、要約をコピー、投稿できる', async ({ context }) => {
+  const close = await startWithAI();
+  try {
+    await api('/api/restore', { posts: [
+      { id: 'x', day: '2026-03-09', t: T, h: '08:00', x: '前の日' }, { id: 'a', day: '2026-03-10', t: T, h: '08:00', x: '<b>会議</b>' },
+      { id: 'b', day: '2026-03-10', t: T + 1, h: '08:10', x: '返信', r: 'a' }] });
+    const page = await open(context);
+    await expect(page.locator('#summary')).toBeHidden();
+    await page.locator('#sum').click();
+    const text = page.locator('#summary .body');
+    await expect(text).toContainText('[08:00]');
+    await expect(text).toContainText('<b>会議</b>'); // タグとして扱わない
+    await expect(text).toContainText('[08:10, reply to 08:00]');
+    await expect(text).not.toContainText('前の日');
+    expect(await posts()).toHaveLength(3); // 投稿するまで保存しない
+    // 別の日には表示せず、戻ると残っている
+    await page.locator('#prev').click();
+    await expect(page.locator('#summary')).toBeHidden();
+    await page.locator('#next').click();
+    await page.locator('#summary [data-s=post]').click();
+    await expect(page.locator('#summary')).toBeHidden();
+    await expect(cards(page)).toHaveCount(2);
+    await expect(body(page).last().locator('h4')).toHaveText('Summary');
+    // 投稿した要約は、次の要約に含めない
+    await page.locator('#sum').click();
+    await expect(text).toContainText('会議');
+    await expect(text).not.toContainText('Summary');
+    await page.setViewportSize({ width: 360, height: 700 });
+    expect(await page.evaluate(() => ['main', 'header', '#summary'].filter(s => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth; }))).toEqual([]);
+    await page.locator('#summary [data-s=close]').click();
+    await expect(page.locator('#summary')).toBeHidden();
+  } finally { close(); }
+});
+
+test('AI を使えないときは理由を表示し、メモはそのまま残る', async ({ context }) => {
+  const close = await startWithAI();
+  try {
+    const page = await open(context), status = page.locator('#summary [role=status]');
+    await expect(page.locator('#sum')).toBeDisabled();
+    await post(page, 'LIMIT');
+    await page.locator('#sum').click();
+    await expect(status).toContainText('free daily AI limit is used up');
+    await expect(page.locator('#summary [data-s=post]')).toBeHidden();
+    await edit(page, 'BROKEN');
+    await page.locator('[data-a=ok]').click();
+    await expect(body(page)).toHaveText(['BROKEN']);
+    await page.locator('#sum').click();
+    await expect(status).toContainText('Could not create a summary');
+    await expect(body(page)).toHaveText(['BROKEN']);
+    expect((await api('/api/summary', { day: 'x' })).status).toBe(400);
+    expect((await api('/api/summary', { day: '2026-03-09' })).status).toBe(400);
+    await api('/api/restore', { posts: [{ id: 'long', day: '2026-03-08', t: T, h: '08:00', x: 'あ'.repeat(60001) }] });
+    expect((await api('/api/summary', { day: '2026-03-08' })).status).toBe(413);
+    errors = errors.filter(e => !/429|503/.test(e));
+  } finally { close(); }
+});
+
+test('AI を設定していない Docker 版には、要約のボタンを表示しない', async ({ context }) => {
+  test.skip(workers(), 'Workers 版は、いつも AI を使える');
+  const page = await open(context);
+  await post(page, 'メモ');
+  await expect(page.locator('#sum')).toBeHidden();
+  expect((await api('/api/summary', { day: '2026-03-10' })).status).toBe(404);
 });
