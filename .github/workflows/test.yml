@@ -1,0 +1,55 @@
+name: test
+
+on:
+  push: # すべてのブランチ。main への push（マージ）も含む
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch: # 自動マージ後の main のテストに使う
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test
+
+  # テストが通った PR を自動でマージする。
+  # 公開リポジトリなので、フォークからの PR は対象にしない。下書きの PR もマージしない。
+  merge:
+    needs: test
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      BASE: ${{ github.event.pull_request.base.ref }}
+    steps:
+      # sha を渡すので、テスト後に push された未テストのコミットはマージされない
+      - run: gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f sha="$SHA" -f merge_method=squash
+      # GITHUB_TOKEN によるマージでは push のワークフローが起動しないため、main のテストを明示的に起動する
+      - run: gh api -X POST "repos/$REPO/actions/workflows/test.yml/dispatches" -f ref="$BASE"
