@@ -252,6 +252,44 @@ test('フッタに著作権、版番号、コミット番号、リンクを表�
   ]);
 });
 
+test('IndexedDB の使用量を表示し、投稿、削除、別タブの変更で更新する', async ({ page, context }) => {
+  const used = page.locator('footer #used');
+  await expect(page.locator('footer #usage')).toHaveText(/^IndexedDB の使用量: \d+ KB$/);
+  // 圧縮で小さくならないよう、不規則な文字列を使う
+  const big = page => page.evaluate(() => Array.from({ length: 200000 }, () => String.fromCharCode(0x4e00 + Math.random() * 20000)).join(''));
+  await post(page, await big(page));
+  await expect(used).toHaveText(/^[34]\d\d KB$/);
+  const tab = await context.newPage();
+  await tab.clock.setFixedTime(at('09:06'));
+  await tab.goto(URL_);
+  await expect(cards(tab)).toHaveCount(1);
+  await post(tab, await big(tab));
+  await expect(used).toHaveText(/^[789]\d\d KB$/);
+  await tab.close();
+  await cards(page).first().locator('[data-a=del]').click();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(used).toHaveText(/^[34]\d\d KB$/);
+});
+
+test('使用量の単位を切り替え、値を得られないときはそう表示する', async ({ page }) => {
+  const used = page.locator('#used');
+  for (const [result, text] of [
+    [{ usage: 0, usageDetails: {} }, '0 KB'],
+    [{ usageDetails: { indexedDB: 1 } }, '1 KB'],
+    [{ usageDetails: { indexedDB: 5 * 2 ** 20 } }, '5.0 MB'],
+    [{ usageDetails: { indexedDB: 1.5 * 2 ** 30 } }, '1.5 GB'],
+    [{ usage: 100 }, '取得できません'],
+    [null, '取得できません'],
+  ]) {
+    await used.evaluate((e, r) => {
+      e.textContent = '';
+      navigator.storage.estimate = async () => { if (!r) throw new Error('失敗'); return r; };
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, result);
+    await expect(used).toHaveText(text);
+  }
+});
+
 test('行き先を見間違えやすい URL はリンクにしない', async ({ page }) => {
   await post(page, 'https://example.com@evil.example/ https://example.com%2f@evil.example/ https://a%2eexample/ https://example.com/a%20b@c');
   await expect(body(page).locator('a')).toHaveText(['https://example.com/a%20b@c']);
