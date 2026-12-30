@@ -1,4 +1,5 @@
-// サーバー版（server/）のテスト。テストごとに、空のデータでサーバーを起動する
+// サーバー版のテスト。Docker 版（server/）と Cloudflare Workers 版（worker/）で同じ内容を確かめる。
+// テストごとに、空のデータでサーバーを起動する
 const { test, expect } = require('playwright/test');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -9,18 +10,20 @@ const { pathToFileURL } = require('node:url');
 
 const at = hm => new Date(`2026-03-10T${hm}:00+09:00`);
 const T = at('08:00').getTime();
-let data, child, url, errors;
+let data, child, url, errors, contexts;
 
+const workers = () => test.info().project.name === 'workers';
 async function start(port = 0) {
-  child = spawn(process.execPath, [resolve(__dirname, '..', 'server', 'server.js')], {
+  child = spawn(process.execPath, [workers() ? join(__dirname, 'workers.js') : resolve(__dirname, '..', 'server', 'server.js')], {
     env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'],
+    detached: true, // Workers 版は子プロセス（workerd）も動かすため、まとめて止める
   });
   const [line] = await once(child.stdout, 'data');
   url = String(line).match(/http:\S+/)[0];
 }
 async function stop(signal = 'SIGTERM') {
   if (child.exitCode !== null || child.signalCode !== null) return child.exitCode;
-  child.kill(signal);
+  if (signal === 'SIGKILL') process.kill(-child.pid, signal); else child.kill(signal);
   return (await once(child, 'exit'))[0];
 }
 async function open(context) {
@@ -34,12 +37,22 @@ async function open(context) {
   await expect(page.locator('#empty')).not.toHaveText('Loading…');
   return page;
 }
-const device = async browser => open(await browser.newContext()); // 別の端末
-test.beforeEach(async () => { errors = []; data = mkdtempSync(join(tmpdir(), 'm3m0-')); await start(); });
+async function device(browser) { // 別の端末
+  const context = await browser.newContext();
+  contexts.push(context);
+  return open(context);
+}
+test.beforeEach(async () => {
+  test.skip(workers() && !process.env.M3M0_WORKER, 'wrangler がない（tests/ で npm install する）');
+  errors = []; contexts = []; data = mkdtempSync(join(tmpdir(), 'm3m0-')); await start();
+});
 test.afterEach(async () => {
+  if (!data) return; // スキップしたとき
+  for (const c of contexts) await c.close(); // 残すと、次のテストの間に、止めたサーバーへつなぎ直そうとする
   const found = [...errors]; // サーバーを止めた後の接続エラーは含めない
   const code = await stop();
   rmSync(data, { recursive: true });
+  data = undefined;
   expect(code, '終了コード').toBe(0);
   expect(found, 'ページ内のエラー、CSP 違反、外部通信').toEqual([]);
 });
@@ -187,6 +200,20 @@ test('途中で書き換えられず、通信先が自分自身だけのペー�
   expect(csp).not.toMatch(/https?:|\*/);
   expect(await r.text()).toContain(`content="${csp.replace("; frame-ancestors 'none'", '')}"`);
   expect(r.headers.get('cache-control')).toBe('no-store, no-transform');
+});
+
+test('1回の上限より大きいバックアップも、分けて送って復元できる', async ({ context }) => {
+  test.setTimeout(60000);
+  const page = await open(context), DAY = '2026-03-09'; // 表示する日（3/10）とは分け、描画の時間を除く
+  const list = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, { t: T + i, h: '08:00', d: DAY, x: `${i} ${'あ'.repeat(6e5)}` }])); // 約 22 MB
+  const text = JSON.stringify({ app: 'm3m0', version: 1, days: { [DAY]: { date: DAY, posts: list } } });
+  const sizes = [];
+  page.on('request', r => { if (r.url().endsWith('/api/restore')) sizes.push(r.postDataBuffer().length); });
+  await page.locator('#restore').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await expect.poll(async () => (await posts()).length, { timeout: 20000 }).toBe(12);
+  expect(sizes.length).toBeGreaterThan(1);
+  expect(Math.max(...sizes)).toBeLessThan(16 * 2 ** 20);
+  expect((await posts()).map(p => [p.id, p.x.length]).sort()).toEqual(Object.entries(list).map(([id, p]) => [id, p.x.length]).sort());
 });
 
 test('360px 幅で、保存先の表示がはみ出さない', async ({ context }) => {

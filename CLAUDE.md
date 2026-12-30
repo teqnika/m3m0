@@ -5,15 +5,15 @@
 ## 概要
 
 - 1つの HTML ファイル（`m3m0.html`）で動く、個人用の日別メモ。ビルドも依存パッケージもなく（テストを除く）、利用者はファイルをダウンロードし、ブラウザで直接開いて（`file://`）使う。
-- Docker で動くサーバー版（`server/`）もある。画面は同じ `m3m0.html` を使い、別に作らない。単体で開く使い方は必ず残す（利用者の決定）。
+- サーバー版は、Docker 版（`server/`）と Cloudflare Workers 版（`worker/`）がある。画面は同じ `m3m0.html` を使い、別に作らない。単体で開く使い方は必ず残す（利用者の決定）。
 - 公開リポジトリなので、メモのデータ、個人情報、秘密情報、作業環境のパスをコード、文書、コミットに含めない。
 - 応答、文書、コミットメッセージは日本語で書く。画面、通知、書き出す Markdown に付ける表記は、すべて英語にする（利用者の決定）。
 - 使い方と仕様は `README.md`、不具合と要望は GitHub の Issue で管理する。README に「既知の問題」は書かない。
 
 ## 守ること
 
-- **単一ファイル:** HTML、CSS、JavaScript を `m3m0.html` に収める。外部ライブラリ、CDN、Web フォントは使わない。サーバー版も npm パッケージを使わず、Node.js の標準機能だけで作る。
-- **外部通信なし:** 利用者がリンクを開くとき以外、通信しない。CSP は `default-src 'none'` とし、`connect-src` を加えない。localtaskmgr にある新しい版の自動確認は、この方針と合わないため引き継いでいない。サーバー版だけは、`server.js` が配信時に `connect-src 'self'` を加え、自分のサーバーとだけ通信する。
+- **単一ファイル:** HTML、CSS、JavaScript を `m3m0.html` に収める。外部ライブラリ、CDN、Web フォントは使わない。サーバー版も npm パッケージを使わず、Node.js と Workers の標準機能だけで作る。`wrangler` は公開とテストにだけ使う。
+- **外部通信なし:** 利用者がリンクを開くとき以外、通信しない。CSP は `default-src 'none'` とし、`connect-src` を加えない。localtaskmgr にある新しい版の自動確認は、この方針と合わないため引き継いでいない。サーバー版だけは、`server/page.js` が画面を作るときに `connect-src 'self'` を加え、自分のサーバーとだけ通信する。
 - **データを失わない:** 公開済みのすべての版のメモ、下書き、バックアップを引き継ぐ。保存の形を変えるときは、旧版のタブと同時に使われる場合も考える。復元は今あるメモを消さない。
 - **安全な表示:** 利用者の入力や読み込んだ値を `innerHTML` に渡すときは、必ず `esc()` を通す。通さずに済むなら `textContent` を使う。
 - **使いやすさ:** 360px 幅で横にはみ出さず、キーボードだけでも操作できること。ライト/ダークとも文字のコントラスト比は 4.5:1 以上とし、色だけで情報を伝えない。
@@ -28,9 +28,11 @@
 
 - CSP はすべての `<script>` を sha256 で許可している。1文字でも変えたら、CSP のハッシュも更新する。更新しないと script が動かない（テストで確かめている）。
 - メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は、localStorage と IndexedDB（`m3m0-settings`）の両方に置き、新しいほうを使う。`file://` では localStorage がまれに空に見え、書いた値も残らないため。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
-- サーバー版は、`server.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直して配信する。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。
-- サーバー版の保存は SQLite（`node:sqlite`）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
+- サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。
+- 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
 - サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。`compose.yaml` の初期設定では、起動した PC の外に公開しない。
+- `wrangler.jsonc` の `name`、`class_name`、`migrations` の既存の行は変えない。変えると、公開済みの Workers 版のメモを読めなくなる。
+- 変更の通知は Server-Sent Events。WebSocket は、Worker 単位の Cloudflare Access を使うと 403 になるため使わない。
 - 日付はローカル日付の `YYYY-MM-DD` で扱う。`toISOString()` は日付がずれるため、日付を決めるのには使わない。
 - ユーザー名やホスト名の `%` を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない。
 - 版番号とコミット番号はフッタの `#version` に直接書く。script に入れると、書き換えるたびに CSP のハッシュも変わるため。
@@ -71,4 +73,4 @@
    - 自動マージを待つ Pull Request は1つずつにする。組み合わせた状態をテストせずに公開しないため。
    - データの消失につながる問題や、利用者の決定と違う動作が残るときは、下書き（Draft）にして自動マージを止め、先に利用者に確認する。
 
-`server/` だけの変更でも、`#version` と `CHANGELOG.md` を同じ手順で更新する。README、ライセンス、テストだけの変更では、版番号とコミット番号を変えない。
+`server/` や `worker/` だけの変更でも、`#version` と `CHANGELOG.md` を同じ手順で更新する。README、ライセンス、テストだけの変更では、版番号とコミット番号を変えない。

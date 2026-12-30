@@ -3,9 +3,11 @@
 日別メモです。使い方は2つあり、画面と操作は同じです。
 
 - **単体版:** `m3m0.html` をGoogle ChromeかMicrosoft Edgeで開くだけで動きます。インストールも設定も要りません。メモはそのブラウザの中に保存します。
-- **サーバー版:** Docker で動かします。メモはサーバーに保存し、複数の端末から同じメモを使えます。→ [サーバー版](#サーバー版docker)
+- **サーバー版:** メモをサーバーに保存し、複数の端末から同じメモを使えます。動かし方は2つあります。
+  - 手元の PC などの Docker → [サーバー版（Docker）](#サーバー版docker)
+  - Cloudflare Workers。動かし続ける PC は要りません → [サーバー版（Cloudflare Workers）](#サーバー版cloudflare-workers)
 
-「サーバー版」の節以外は、単体版の説明です。
+「サーバー版」の2つの節以外は、単体版の説明です。
 
 ## はじめに
 
@@ -76,6 +78,39 @@ Cloudflare のサインインの期限が切れると、保存できなくなり
 - 画面の一番下には、IndexedDB の使用量の代わりに、保存先とサーバーにつながっているかを表示します。
 - 更新は、「Backup」をしてから `git pull` と `docker compose up -d --build` を実行し、画面を再読み込みします。
 
+## サーバー版（Cloudflare Workers）
+
+メモは Cloudflare の Durable Objects（SQLite）に保存します。Cloudflare の無料プランで使えます。画面と操作、端末ごとに保存するもの、つながらない間の動作は、Docker 版と同じです。
+
+**m3m0 には認証がありません。公開した時点では、URL を知っている人は全員、メモを読み書きできます。** 手順 3 でアクセスを制限するまで、メモを入れないでください。
+
+### 公開
+
+Node.js 22 以降と、Cloudflare のアカウントが必要です。
+
+1. 次を実行します。最初の1回は、ブラウザで Cloudflare へのサインインを求められます。
+
+   ```
+   git clone https://github.com/teqnika/m3m0.git
+   cd m3m0
+   npx wrangler@4 login
+   npx wrangler@4 deploy
+   ```
+
+2. 最後に `https://m3m0.<アカウントのサブドメイン>.workers.dev` の形の URL が表示されます。まだメモは入れません。
+3. [Cloudflare のダッシュボード](https://dash.cloudflare.com/?to=/:account/workers-and-pages)で「m3m0」を選び、「Access」タブの「Protect this Worker behind Access」を選びます。「All traffic」を選び、使う人だけを許可して「Apply Access」を押します。Zero Trust を使ったことがなければ、[先に設定](https://developers.cloudflare.com/cloudflare-one/setup/)が必要です。
+4. サインインしていないブラウザ（シークレットウィンドウなど）で URL を開き、サインイン画面が出ることを確かめます。
+5. サインインして開き、「Restore」で、単体版や Docker 版の「Backup」で保存したファイルを選びます。それらとは自動では同期しません。
+
+サインインの期限が切れると、保存できなくなり「Could not reach the server」と表示します。書いた文章をコピーしてから再読み込みし、サインインし直してください。
+
+### 更新、バックアップ、上限
+
+- 更新は、「Backup」をしてから `git pull` と `npx wrangler@4 deploy` を実行し、画面を再読み込みします。メモは残ります。
+- `npx wrangler@4 delete` やダッシュボードで Worker を削除すると、メモも消えます。`wrangler.jsonc` の `name`、`class_name`、`migrations` を変えると、保存済みのメモを読めなくなります。「Backup」で定期的にファイルへ保存してください。
+- 無料プランには[1日の上限](https://developers.cloudflare.com/durable-objects/platform/pricing/)があります。画面を1日中表示していても収まる見込みですが、同じアカウントのほかの Durable Objects の分も合わせて数えます。超えると、日本時間の午前9時まで使えません。メモは消えません。
+- 1件のメモは約 8 MB までです。
+
 ## 表記
 
 画面、通知、書き出す Markdown に m3m0 が付ける文字は、すべて英語です。日付は「Mar 10」の形で表示し、書き出す Markdown の見出しは「# 2026-03-10 (Tue)」の形にします。その下に、メモは「## 09:05」、返信は「### 09:10」の見出しで並びます。別の日に追記したものには、時刻の後に追記日を付けます。
@@ -110,7 +145,7 @@ Cloudflare のサインインの期限が切れると、保存できなくなり
 
 ## テスト
 
-`tests/` に、実際のブラウザ（Chromium）で単体版とサーバー版を操作するテストがあります。Node.js 22.13 以降で動きます。メモを使うだけなら不要です。
+`tests/` に、実際のブラウザ（Chromium）で単体版とサーバー版を操作するテストがあります。Workers 版は、Cloudflare と同じ実行環境（workerd）を手元で動かして確かめます。Node.js 22.13 以降で動きます。メモを使うだけなら不要です。
 
 ```
 cd tests
