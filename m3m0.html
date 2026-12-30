@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vu5iaKNM9HaAyRSM3qr48XK/RIDjzuYSrAn84Fw258E=' 'sha256-zx0j/fI88aQs1nbCLytlfQBrDHVXP8BIuOasua04KCQ=' 'sha256-4H06hlcdqPDuVLU3ZP2v2COw1JrhAXNt7N8c1WWNiWI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vu5iaKNM9HaAyRSM3qr48XK/RIDjzuYSrAn84Fw258E=' 'sha256-zx0j/fI88aQs1nbCLytlfQBrDHVXP8BIuOasua04KCQ=' 'sha256-BjodZXwysM7ld29ratsm6h+Ed6QdjZgHntp1vjWigKA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -154,7 +154,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.4.0 (d956095)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.4.1 (d45026c)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -343,7 +343,13 @@ function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;$('q')
 const step=n=>{const[y,m,d]=cur().split('-').map(Number);open(ymd(new Date(y,m-1,d+n)))};
 
 /* Markdown */
-const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>`${i?'### Reply ':'## '}${c.h}${late2(c)?` (${late2(c)})`:''}\n\n${c.x}\n`)).join('\n');
+// 1行目の後が空行で、その先に文章が続くメモは、1行目を見出しに移す。リスト、引用、コードで始まるメモは、意味が変わるため移さない
+const split=x=>{
+  const[t,...l]=x.split('\n'),i=l.findIndex(s=>s.trim());
+  if(!t.trim()||i<1||/^\s*([-*+] |\d+[.)] |>|```|~~~)/.test(t))return['',x];
+  return[' '+t.trim().replace(/^#{1,6} +/,''),l.slice(i).join('\n')];
+};
+const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>{const[t,x]=split(c.x);return`${i?'### ':'## '}${c.h}${late2(c)?` (${late2(c)})`:''}${t}\n\n${x}\n`})).join('\n');
 async function save(filename,data){
   try{await dl.save({filename,data});toast(`Saved ${filename}`)}
   catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Wait a moment and try again':'Could not save. Use Copy MD instead.')}

@@ -108,7 +108,7 @@ test('画面、通知、書き出しの表記がすべて英語になってい�
   await page.locator('[data-a=rsend]').click();
   await expect(page.locator('.rep')).toHaveCount(1);
   const md = await download(page, '#save');
-  expect(md.text).toBe('# 2026-03-09 (Mon)\n\n## 09:05 (Added Mar 10)\n\nlate\n\n### Reply 09:05 (Mar 10)\n\nlate reply\n');
+  expect(md.text).toBe('# 2026-03-09 (Mon)\n\n## 09:05 (Added Mar 10)\n\nlate\n\n### 09:05 (Mar 10)\n\nlate reply\n');
   await toast('Saved 2026-03-09.md');
   await page.locator('.rep [data-a=del]').click();
   await toast('Reply deleted');
@@ -229,6 +229,22 @@ test('.md で書き出せる', async ({ page }) => {
   const all = await download(page, '#all');
   expect(all.name).toBe('m3m0-all-2026-03-10.md');
   expect(all.text).toMatch(/前日のメモ\n\n---\n\n# 2026-03-10 \(Tue\)/);
+});
+
+test('1行目の後が空行で文章が続くメモは、書き出しの見出しに1行目を入れる', async ({ page }) => {
+  const t = at('08:00').getTime();
+  const texts = ['題名\n\n本文1\n\n本文2', '# 見出し記号\n \n\n  字下げ', '1行だけ', '1行目\n2行目\n\n4行目', '空行で終わる\n\n', '- 項目\n\n本文', '```\n\ncode\n```', '\n\n空行で始まる'];
+  const posts = Object.fromEntries(texts.map((x, i) => ['p' + i, { t: t + i, h: '08:00', x }]));
+  posts.r = { t: t + 99, h: '08:30', d: '2026-03-11', x: '返信の題名\n\n返信の本文', r: 'p0' };
+  await restore(page, backup(posts));
+  await expect(cards(page)).toHaveCount(texts.length);
+  const md = (await download(page, '#save')).text;
+  expect(md).toBe('# 2026-03-10 (Tue)\n\n' + [
+    '## 08:00 題名\n\n本文1\n\n本文2\n',
+    '### 08:30 (Mar 11) 返信の題名\n\n返信の本文\n',
+    '## 08:00 見出し記号\n\n  字下げ\n',
+    ...texts.slice(2).map(x => `## 08:00\n\n${x}\n`),
+  ].join('\n'));
 });
 
 test('バックアップしたファイルを、別のブラウザ環境で復元できる', async ({ page, browser }) => {
