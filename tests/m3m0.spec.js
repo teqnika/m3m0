@@ -52,7 +52,7 @@ test('CSP のハッシュが script の内容と一致し、通信先を許可�
 
 test('ツール名とバージョンを表示し、画面に曜日を表示しない', async ({ page }) => {
   await expect(page.locator('header #brand')).toHaveText('m3m0');
-  await expect(page.locator('footer #version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await expect(page.locator('footer #version')).toHaveText(/^v\d+\.\d+\.\d+ \(([0-9a-f]{7}|開発版)\)$/);
   await post(page, 'メモ');
   await page.locator('#prev').click();
   await post(page, 'メモ');
@@ -291,6 +291,7 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
     expect(found).toEqual([]);
     // 通知は入力欄に重ならない
     await page.locator('[data-a=del]').click();
+    await expect(page.locator('#toast')).toBeVisible();
     const toast = await page.locator('#toast').boundingBox(), form = await page.locator('#form').boundingBox();
     expect(toast.y + toast.height).toBeLessThanOrEqual(form.y);
     expect(toast.x).toBeGreaterThanOrEqual(form.x);
