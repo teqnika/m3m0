@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   page.on('request', r => { if (!/^(file|blob|data):/.test(r.url())) errors.push(`外部通信: ${r.url()}`); });
   await page.clock.setFixedTime(at('09:05'));
   await page.goto(URL_);
-  await expect(page.locator('#empty')).toContainText('今日の最初のメモをどうぞ');
+  await expect(page.locator('#empty')).toContainText('Write your first memo of the day');
 });
 test.afterEach(() => expect(errors, 'ページ内のエラー、CSP 違反、外部通信').toEqual([]));
 
@@ -52,40 +52,78 @@ test('CSP のハッシュが script の内容と一致し、通信先を許可�
 
 test('ツール名とバージョンを表示し、画面に曜日を表示しない', async ({ page }) => {
   await expect(page.locator('header #brand')).toHaveText('m3m0');
-  await expect(page.locator('footer #version')).toHaveText(/^v\d+\.\d+\.\d+ \(([0-9a-f]{7}|開発版)\)$/);
+  await expect(page.locator('footer #version')).toHaveText(/^v\d+\.\d+\.\d+ \(([0-9a-f]{7}|dev)\)$/);
   await post(page, 'メモ');
   await page.locator('#prev').click();
   await post(page, 'メモ');
-  const weekday = /[（(][日月火水木金土][）)]|[日月火水木金土]曜|[日月火水木金土]・/;
-  await expect(page.locator('#days button span')).toHaveText(['今日メモ', '1件メモ']);
+  const weekday = /\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)|[（(][日月火水木金土][）)]|[日月火水木金土]曜|[日月火水木金土]・/;
+  await expect(page.locator('#days button span')).toHaveText(['Todayメモ', '1 memoメモ']);
   await expect(page.locator('body')).not.toContainText(weekday, { useInnerText: true });
   await page.locator('#q').fill('メモ');
   await expect(page.locator('#posts h3')).toHaveText(['2026-03-10', '2026-03-09']);
   for (const b of await page.locator('#days button').all()) expect(await b.getAttribute('aria-label')).not.toMatch(weekday);
 });
 
-test('ボタンの表示が英語になっている', async ({ page }) => {
-  await post(page, 'メモ');
+test('画面、通知、書き出しの表記がすべて英語になっている', async ({ page, context }) => {
+  const japanese = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef・]/;
+  // メモは英字だけにして、画面に残る日本語を m3m0 の表記だけにする
+  const check = async () => {
+    const texts = await page.evaluate(() => {
+      const out = [document.title], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('script,style')) out.push(walk.currentNode.data);
+      for (const e of document.querySelectorAll('*')) for (const a of ['title', 'aria-label', 'placeholder', 'alt']) out.push(e.getAttribute(a) || '');
+      return out;
+    });
+    expect(texts.filter(t => japanese.test(t))).toEqual([]);
+  };
+  const toast = async text => { await expect(page.locator('#toast span')).toHaveText(text); await check(); };
+  await check();
+  await page.locator('#backup').click();
+  await toast('No memos yet');
+  await post(page, 'memo');
   for (let i = 0; i < 4; i++) {
     await page.locator('[data-a=reply]').click();
-    await page.locator('#replybox').fill('返信');
+    await page.locator('#replybox').fill('reply');
     await page.locator('[data-a=rsend]').click();
     await expect(page.locator('#replybox')).toHaveCount(0);
   }
   await expect(page.locator('[data-a=fold]')).toHaveText('Show 2 earlier replies');
   await page.locator('[data-a=reply]').click();
   await page.locator('article > .top [data-a=edit]').click();
-  const labels = await page.locator('main button, #toast button, .tools button, .tools label').evaluateAll(
-    es => es.flatMap(e => [e.textContent, e.title, e.getAttribute('aria-label') || '']));
-  expect(labels).toEqual(expect.arrayContaining(['Post', 'Today', 'Backup', 'Restore', 'Undo', 'Edit', 'Reply', 'Cancel']));
-  expect(labels.filter(t => /[^\x00-\x7F]/.test(t))).toEqual([]);
+  await check();
+  await page.locator('[data-a=cancel]').click();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.locator('#copy').click();
+  await toast('Copied');
+  const file = await download(page, '#backup');
+  await toast('Backed up 5 memos');
+  await restore(page, file.text);
+  await toast('Nothing to restore');
+  await page.locator('#prev').click();
+  await expect(page.locator('#empty')).toContainText('No memos on this day');
+  await check();
+  await post(page, 'late');
+  await page.locator('[data-a=reply]').click();
+  await page.locator('#replybox').fill('late reply');
+  await page.locator('[data-a=rsend]').click();
+  await expect(page.locator('.rep')).toHaveCount(1);
+  const md = await download(page, '#save');
+  expect(md.text).toBe('# 2026-03-09 (Mon)\n\n## 09:05 (Added Mar 10)\n\nlate\n\n### Reply 09:05 (Mar 10)\n\nlate reply\n');
+  await toast('Saved 2026-03-09.md');
+  await page.locator('.rep [data-a=del]').click();
+  await toast('Reply deleted');
+  await page.locator('#q').fill('none');
+  await check();
+  // 表示する条件を作りにくいエラーの文も含め、script の文字列に日本語が残っていない（コメントと URL の区切り文字は除く）
+  const code = readFileSync(FILE, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;}])\/\/ ?.*$/gm, '$1').replace('）」』、。', '');
+  expect(code.split('\n').filter(l => japanese.test(l))).toEqual([]);
 });
 
 test('投稿したメモが時刻つきで表示され、再読み込み後も残る', async ({ page }) => {
   await expect(page.locator('#send')).toBeDisabled();
   await post(page, '最初のメモ');
   await expect(page.locator('#draft')).toHaveValue('');
-  await expect(page.locator('#title')).toHaveText('3月10日');
+  await expect(page.locator('#title')).toHaveText('Mar 10');
   await page.reload();
   await expect(body(page)).toHaveText(['最初のメモ']);
   await expect(cards(page).locator('time b')).toHaveText('09:05');
@@ -106,7 +144,7 @@ test('書きかけの下書きが再読み込み後も残る', async ({ page }) 
   await expect(page.locator('#draft')).toHaveValue('書きかけ');
 });
 
-test('編集すると内容が変わり「編集済み」と表示される', async ({ page }) => {
+test('編集すると内容が変わり「Edited」と表示される', async ({ page }) => {
   await post(page, '編集前');
   await page.locator('[data-a=edit]').click();
   await page.locator('#editbox').fill('編集後');
@@ -114,7 +152,7 @@ test('編集すると内容が変わり「編集済み」と表示される', as
   await expect(body(page)).toHaveText(['編集後']);
   await page.reload();
   await expect(body(page)).toHaveText(['編集後']);
-  await expect(cards(page).locator('time')).toContainText('編集済み');
+  await expect(cards(page).locator('time')).toContainText('Edited');
 });
 
 test('親メモを削除すると返信も消え、「Undo」で両方戻る', async ({ page }) => {
@@ -125,7 +163,7 @@ test('親メモを削除すると返信も消え、「Undo」で両方戻る', a
   await expect(page.locator('.rep .body')).toHaveText('返信メモ');
   await page.locator('article > .top [data-a=del]').click();
   await expect(cards(page)).toHaveCount(0);
-  await expect(page.locator('#toast')).toContainText('メモと返信1件を削除しました');
+  await expect(page.locator('#toast')).toContainText('Deleted memo and 1 reply');
   await page.locator('#toast button').click();
   await expect(page.locator('article > .body')).toHaveText('親メモ');
   await expect(page.locator('.rep .body')).toHaveText('返信メモ');
@@ -151,7 +189,7 @@ test('チェックボックスの状態が保存される', async ({ page }) => 
   await expect(box.nth(0)).not.toBeChecked();
   await expect(box.nth(1)).toBeChecked();
   await box.nth(0).click();
-  await expect(cards(page).locator('time')).toContainText('編集済み');
+  await expect(cards(page).locator('time')).toContainText('Edited');
   await page.reload();
   await expect(box.nth(0)).toBeChecked();
   await expect(box.nth(1)).toBeChecked();
@@ -159,11 +197,11 @@ test('チェックボックスの状態が保存される', async ({ page }) => 
 
 test('前の日に追記でき、「Today」で戻れる', async ({ page }) => {
   await page.locator('#prev').click();
-  await expect(page.locator('#title')).toHaveText('3月9日');
+  await expect(page.locator('#title')).toHaveText('Mar 9');
   await post(page, '昨日の分');
-  await expect(cards(page).locator('time')).toContainText('3/10 に追記');
+  await expect(cards(page).locator('time')).toContainText('Added Mar 10');
   await page.locator('#now').click();
-  await expect(page.locator('#title')).toHaveText('3月10日');
+  await expect(page.locator('#title')).toHaveText('Mar 10');
   await expect(cards(page)).toHaveCount(0);
   await page.locator('#days [data-day="2026-03-09"]').click();
   await expect(body(page)).toHaveText(['昨日の分']);
@@ -176,21 +214,21 @@ test('全日から検索し、大文字と小文字を区別しない', async ({
   await post(page, 'みかん');
   await page.locator('#q').fill('APPLE');
   await expect(body(page)).toHaveText(['Apple を買う', 'apple pie']);
-  await expect(page.locator('#count')).toHaveText('2件');
+  await expect(page.locator('#count')).toHaveText('2 memos');
   await page.locator('#q').fill('ぶどう');
-  await expect(page.locator('#empty')).toHaveText('一致するメモはありません');
+  await expect(page.locator('#empty')).toHaveText('No matching memos');
 });
 
 test('.md で書き出せる', async ({ page }) => {
   await post(page, '朝のメモ');
   const day = await download(page, '#save');
   expect(day.name).toBe('2026-03-10.md');
-  expect(day.text).toBe('# 2026-03-10（火）\n\n## 09:05\n\n朝のメモ\n');
+  expect(day.text).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\n朝のメモ\n');
   await page.locator('#prev').click();
   await post(page, '前日のメモ');
   const all = await download(page, '#all');
   expect(all.name).toBe('m3m0-all-2026-03-10.md');
-  expect(all.text).toMatch(/前日のメモ\n\n---\n\n# 2026-03-10（火）/);
+  expect(all.text).toMatch(/前日のメモ\n\n---\n\n# 2026-03-10 \(Tue\)/);
 });
 
 test('バックアップしたファイルを、別のブラウザ環境で復元できる', async ({ page, browser }) => {
@@ -205,7 +243,7 @@ test('バックアップしたファイルを、別のブラウザ環境で復�
   await p2.goto(URL_);
   await expect(cards(p2)).toHaveCount(0);
   await restore(p2, file.text);
-  await expect(p2.locator('#toast')).toContainText('1件を復元しました');
+  await expect(p2.locator('#toast')).toContainText('Restored 1 memo');
   await expect(body(p2)).toHaveText(['引き継ぐメモ']);
   await other.close();
 });
@@ -226,7 +264,7 @@ test('壊れたファイルや形式の違うファイルは復元しない', as
     await page.locator('#toast').evaluate(e => { e.hidden = true; });
     await restore(page, bad);
     await expect(page.locator('#toast')).toBeVisible();
-    await expect(page.locator('#toast')).toContainText('m3m0のバックアップファイルではありません');
+    await expect(page.locator('#toast')).toContainText('Not an m3m0 backup file');
   }
   await page.reload();
   await expect(body(page)).toHaveText(['元のメモ']);
@@ -236,13 +274,13 @@ test('別のタブでの投稿がすぐ反映される', async ({ page, context 
   const tab = await context.newPage();
   await tab.clock.setFixedTime(at('09:06'));
   await tab.goto(URL_);
-  await expect(tab.locator('#empty')).toContainText('今日の最初のメモをどうぞ');
+  await expect(tab.locator('#empty')).toContainText('Write your first memo of the day');
   await post(tab, '別タブのメモ');
   await expect(body(page)).toHaveText(['別タブのメモ']);
 });
 
 test('フッタに著作権、版番号、コミット番号、リンクを表示する', async ({ page }) => {
-  await expect(page.locator('#about')).toHaveText(/^© 2026 3x4and2 ・ v\d+\.\d+\.\d+ \(([0-9a-f]{7}|開発版)\) ・ Changelog ・ GitHub$/);
+  await expect(page.locator('#about')).toHaveText(/^© 2026 3x4and2 · v\d+\.\d+\.\d+ \(([0-9a-f]{7}|dev)\) · Changelog · GitHub$/);
   const version = (await page.locator('#version').textContent()).match(/^v(\S+)/)[1];
   const latest = readFileSync(resolve(__dirname, '..', 'CHANGELOG.md'), 'utf8').match(/^## (\S+?)（/m)[1];
   expect(latest, 'CHANGELOG の最新の版').toBe(version);
@@ -254,7 +292,7 @@ test('フッタに著作権、版番号、コミット番号、リンクを表�
 
 test('IndexedDB の使用量を表示し、投稿、削除、別タブの変更で更新する', async ({ page, context }) => {
   const used = page.locator('footer #used');
-  await expect(page.locator('footer #usage')).toHaveText(/^IndexedDB の使用量: \d+ KB$/);
+  await expect(page.locator('footer #usage')).toHaveText(/^IndexedDB usage: \d+ KB$/);
   // 圧縮で小さくならないよう、不規則な文字列を使う
   const big = page => page.evaluate(() => Array.from({ length: 200000 }, () => String.fromCharCode(0x4e00 + Math.random() * 20000)).join(''));
   await post(page, await big(page));
@@ -278,8 +316,8 @@ test('使用量の単位を切り替え、値を得られないときはそう�
     [{ usageDetails: { indexedDB: 1 } }, '1 KB'],
     [{ usageDetails: { indexedDB: 5 * 2 ** 20 } }, '5.0 MB'],
     [{ usageDetails: { indexedDB: 1.5 * 2 ** 30 } }, '1.5 GB'],
-    [{ usage: 100 }, '取得できません'],
-    [null, '取得できません'],
+    [{ usage: 100 }, 'Unavailable'],
+    [null, 'Unavailable'],
   ]) {
     await used.evaluate((e, r) => {
       e.textContent = '';

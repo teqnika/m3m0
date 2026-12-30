@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ccq9UwaxakpNTEcV1tXCO8dVnzk8tnrQ9mCdLwHUZK4=' 'sha256-sUThzrExdap8vqlHD1IjC9qgkv63OCguX4DIPa6UMzU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zx0j/fI88aQs1nbCLytlfQBrDHVXP8BIuOasua04KCQ=' 'sha256-4H06hlcdqPDuVLU3ZP2v2COw1JrhAXNt7N8c1WWNiWI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -42,7 +42,7 @@ aside{background:var(--side);color:#fff;display:flex;flex-direction:column;overf
 #jump::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 @media(max-width:640px){#days h2{padding:14px 4px 4px;text-align:center;font-size:13px}#days button{display:block;padding:9px 4px;text-align:center}#days b{display:block;text-align:center;font-size:26px}#days span{font-size:13px}#days i{display:none}.tools>*{flex-basis:100%;font-size:13px}}
 </style>
-<aside aria-label="日付">
+<aside aria-label="Dates">
 <nav id="days"></nav>
 <div class="tools"><label>Open date<input type="date" id="jump" aria-label="Open date"></label><button id="all">All .md</button><button id="backup">Backup</button><label>Restore<input type="file" id="restore" accept=".json,application/json" aria-label="Restore from backup"></label></div>
 </aside>
@@ -117,11 +117,11 @@ form{position:relative}
 <div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button></div>
 <div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="copy">Copy MD</button><button class="btn" id="save">Save .md</button></div>
 </header>
-<section id="log" aria-label="メモ"><div id="empty"></div><div id="posts"></div></section>
+<section id="log" aria-label="Memos"><div id="empty"></div><div id="posts"></div></section>
 <form id="form">
 <p id="note" role="status" hidden></p>
-<div class="box"><textarea id="draft" rows="1" aria-label="メモを入力"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p><p id="usage">IndexedDB の使用量: <span id="used">確認中</span></p><p id="about"><span>© 2026 3x4and2</span> ・ <span id="version">v1.2.0 (79cfdd2)</span> ・ <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ・ <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.3.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -149,7 +149,7 @@ async function load(){
 const size=b=>b<2**20?`${Math.ceil(b/1024)} KB`:b<2**30?`${(b/2**20).toFixed(1)} MB`:`${(b/2**30).toFixed(1)} GB`;
 let asked=0;
 async function showUsage(){
-  const n=++asked;let t='取得できません';
+  const n=++asked;let t='Unavailable';
   try{const{usageDetails:u}=await navigator.storage.estimate();if(u)t=size(u.indexedDB||0)}catch{} // 使用量が 0 のときは indexedDB の項目がない
   if(n===asked)$('used').textContent=t; // 後から始めた確認の結果を、古い結果で上書きしない
 }
@@ -164,13 +164,13 @@ const save=async({filename,data})=>{const a=document.createElement('a');a.href=U
 
 /* バックアップと復元 */
 const stampKey='m3m0-backup',get=()=>{try{return localStorage.getItem(stampKey)}catch{return null}};
-const showStamp=()=>$('last').textContent=get()||'まだありません';
+const showStamp=()=>$('last').textContent=get()||'Never';
 const total=()=>Object.values(days).reduce((n,d)=>n+Object.keys(d.posts).length,0);
 $('backup').onclick=async()=>{
   const d=new Date(),p=n=>String(n).padStart(2,'0'),day=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
-  if(!total())return m3m0.toast('メモがまだありません');
+  if(!total())return m3m0.toast('No memos yet');
   await save({filename:`m3m0-backup-${day}.json`,data:JSON.stringify({app:'m3m0',version:1,saved:d.toISOString(),days},null,1)});
-  try{localStorage.setItem(stampKey,day)}catch{}showStamp();m3m0.toast(`${total()}件をバックアップしました`);
+  try{localStorage.setItem(stampKey,day)}catch{}showStamp();m3m0.toast(`Backed up ${total()} memo${total()===1?'':'s'}`);
 };
 const str=v=>typeof v==='string',day=v=>str(v)&&/^\d{4}-\d\d-\d\d$/.test(v),int=v=>Number.isSafeInteger(v)&&v>=0,ident=v=>str(v)&&/^[\w-]{1,64}$/.test(v);
 $('restore').onchange=async e=>{
@@ -183,12 +183,12 @@ $('restore').onchange=async e=>{
       if(!day(d)||!ident(id)||!str(p.x)||!int(p.t)||!/^\d\d:\d\d$/.test(p.h)||(p.d!=null&&!day(p.d))||(p.e!=null&&!int(p.e))||(p.r!=null&&!ident(p.r)))throw 0;
       const o={id,day:d,t:p.t,h:p.h,d:p.d||d,x:p.x};if(p.e)o.e=p.e;if(p.r)o.r=p.r;list.push(o);
     }
-  }catch{return m3m0.toast('m3m0のバックアップファイルではありません')}
+  }catch{return m3m0.toast('Not an m3m0 backup file')}
   try{
     // 今あるメモは消さない。同じメモは、あとから編集されたほうを残す
     const n=await tx('readwrite',async s=>{const old=new Map((await req(s.getAll())).map(p=>[p.id,p.e||p.t]));let n=0;for(const p of list)if(!old.has(p.id)||(p.e||p.t)>old.get(p.id)){s.put(p);n++}return n});
-    await load();bus?.postMessage(1);m3m0.toast(n?`${n}件を復元しました`:'復元が必要なメモはありませんでした');
-  }catch(e){console.warn('m3m0:',e);m3m0.toast('復元できませんでした')}
+    await load();bus?.postMessage(1);m3m0.toast(n?`Restored ${n} memo${n===1?'':'s'}`:'Nothing to restore');
+  }catch(e){console.warn('m3m0:',e);m3m0.toast('Could not restore')}
 };
 showStamp();showUsage();
 
@@ -200,13 +200,14 @@ navigator.storage?.persist?.().catch(()=>{}); // 空き容量不足のときに�
 </script>
 <script>
 {
-const $=i=>document.getElementById(i),W='日月火水木金土';
+const $=i=>document.getElementById(i),W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const p2=n=>String(n).padStart(2,'0');
 const ymd=(d=new Date())=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
 const hm=(d=new Date())=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
 const wd=k=>{const[y,m,d]=k.split('-').map(Number);return W[new Date(y,m-1,d).getDay()]};
-const md=k=>{const[,m,d]=k.split('-').map(Number);return`${m}月${d}日`};
+const md=k=>{const[,m,d]=k.split('-').map(Number);return`${M[m-1]} ${d}`};
+const num=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k);
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
@@ -230,7 +231,7 @@ function putAll(k,posts){
   };
   const r=queue.then(run);queue=r.catch(()=>{});return r;
 }
-const why=e=>e?.code==='quota_exceeded'?'保存容量の上限に達しました。バックアップを取ってから、古いメモを削除してください。':e?.code==='invalid_argument'?'保存できませんでした。文章が長すぎるか、書き込み権限がありません。':'保存できませんでした。ページを再読み込みして、もう一度お試しください。入力した文章は残ります。';
+const why=e=>e?.code==='quota_exceeded'?'Storage is full. Make a backup, then delete old memos.':e?.code==='invalid_argument'?'Could not save. The text is too long, or you do not have write access.':'Could not save. Reload the page and try again. Your text will be kept.';
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
 
 /* 表示 */
@@ -254,16 +255,16 @@ function body(x){
 }
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const ACT=[['edit','Edit','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','Copy','M9 9h11v11H9zM5 15H4V4h11v1'],['del','Delete','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
-const late=p=>p.d&&p.d!==p.k?`${Number(p.d.slice(5,7))}/${Number(p.d.slice(8))} に追記`:'';
-const late2=p=>p.r?late(p).replace(' に追記',''):late(p);
+const late=p=>p.d&&p.d!==p.k?md(p.d):'';
+const late2=p=>late(p)&&(p.r?'':'Added ')+late(p);
 function item(p){
   const ed=edit&&edit.id===p.id;
-  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'編集済み':''].filter(Boolean).join('・'))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" aria-label="メモを編集">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">Cancel</button><button class="btn on" data-a="ok">Save</button></div></div>`:`<div class="body">${body(p.x)}</div>`);
+  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'Edited':''].filter(Boolean).join(' · '))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" lang="ja" aria-label="Edit memo">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">Cancel</button><button class="btn on" data-a="ok">Save</button></div></div>`:`<div class="body" lang="ja">${body(p.x)}</div>`);
 }
 function card(p){
   const a=document.createElement('article');a.dataset.id=p.id;a.dataset.k=p.k;
   const n=p.re.length,fold=n>3&&!shown.has(p.id)&&!p.re.some(c=>c.id===edit?.id),re=fold?p.re.slice(-2):p.re;
-  a.innerHTML=item(p)+(n?`<div class="thread">${n>3?`<button class="link" data-a="fold">${fold?`Show ${n-2} earlier replies`:'Collapse replies'}</button>`:''}${re.map(c=>`<div class="rep" data-id="${esc(c.id)}" data-k="${esc(c.k)}">${item(c)}</div>`).join('')}</div>`:'')+(reply===p.id?`<div class="edit rbox"><textarea id="replybox" aria-label="返信を入力" placeholder="返信を入力">\n${esc(rd[p.id]||'')}</textarea><div><button class="btn" data-a="rcancel">Cancel</button><button class="btn on" data-a="rsend">Reply</button></div></div>`:`<button class="link" data-a="reply">Reply${rd[p.id]?' (draft)':''}</button>`);
+  a.innerHTML=item(p)+(n?`<div class="thread">${n>3?`<button class="link" data-a="fold">${fold?`Show ${n-2} earlier replies`:'Collapse replies'}</button>`:''}${re.map(c=>`<div class="rep" data-id="${esc(c.id)}" data-k="${esc(c.k)}">${item(c)}</div>`).join('')}</div>`:'')+(reply===p.id?`<div class="edit rbox"><textarea id="replybox" lang="ja" aria-label="New reply" placeholder="Write a reply">\n${esc(rd[p.id]||'')}</textarea><div><button class="btn" data-a="rcancel">Cancel</button><button class="btn on" data-a="rsend">Reply</button></div></div>`:`<button class="link" data-a="reply">Reply${rd[p.id]?' (draft)':''}</button>`);
   return a;
 }
 let seen='';
@@ -283,14 +284,14 @@ function drawPosts(force){ // force:手元の操作による再描画。それ�
   });
   old.forEach(e=>e.remove());
   const n=hits.filter(p=>!p.head).length;
-  $('title').textContent=q?'検索結果':md(k);
-  $('count').textContent=!loaded?'':q?`${n}件`:[k===today?'今日':k.slice(0,4)+'年',n?`${n}件`:''].filter(Boolean).join('　');
+  $('title').textContent=q?'Search results':md(k);
+  $('count').textContent=!loaded?'':q?num(n,'memo'):[k===today?'Today':k.slice(0,4),n?num(n,'memo'):''].filter(Boolean).join(' · ');
   $('empty').hidden=n>0;
-  $('empty').innerHTML=!loaded?'読み込んでいます…':q?'<strong>一致するメモはありません</strong>':`<strong>${k===today?'今日の最初のメモをどうぞ':'この日のメモはありません'}</strong>下の入力欄から投稿すると、ここに時刻順で並びます。`;
+  $('empty').innerHTML=!loaded?'Loading…':q?'<strong>No matching memos</strong>':`<strong>${k===today?'Write your first memo of the day':'No memos on this day'}</strong>Memos you post below appear here in time order.`;
   $('prev').hidden=$('next').hidden=!!q;$('now').hidden=!q&&k===today;
   $('copy').disabled=$('save').disabled=!!q||!n;
   $('all').disabled=!keys().length;
-  $('draft').placeholder=k===today?'今日のメモ':`${md(k)}に追記`;
+  $('draft').placeholder=k===today?'Memo for today':`Add to ${md(k)}`;
   if(stick)log.scrollTop=q?0:log.scrollHeight;
   seen=view;
 }
@@ -298,8 +299,8 @@ function drawDays(){
   const ks=[...new Set([...keys(),today,cur()])].sort().reverse();let m='',o='';
   for(const k of ks){
     const l=threads(k),mm=k.slice(0,7);
-    if(mm!==m){m=mm;o+=`<h2>${k.slice(0,4)}年${Number(k.slice(5,7))}月</h2>`}
-    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)} ${l.length}件"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'今日':l.length?`${l.length}件`:''}<i>${esc(l[0]?.x.split('\n')[0]||'')}</i></span></button>`;
+    if(mm!==m){m=mm;o+=`<h2>${M[k.slice(5,7)-1]} ${k.slice(0,4)}</h2>`}
+    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)}, ${num(l.length,'memo')}"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'Today':l.length?num(l.length,'memo'):''}<i lang="ja">${esc(l[0]?.x.split('\n')[0]||'')}</i></span></button>`;
   }
   const n=$('days'),f=n.contains(document.activeElement)&&document.activeElement.dataset.day;
   if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
@@ -309,12 +310,12 @@ function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;$('q')
 const step=n=>{const[y,m,d]=cur().split('-').map(Number);open(ymd(new Date(y,m-1,d+n)))};
 
 /* Markdown */
-const toMd=k=>`# ${k}（${wd(k)}）\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>`${i?'### 返信 ':'## '}${c.h}${late2(c)?`（${late2(c)}）`:''}\n\n${c.x}\n`)).join('\n');
+const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>`${i?'### Reply ':'## '}${c.h}${late2(c)?` (${late2(c)})`:''}\n\n${c.x}\n`)).join('\n');
 async function save(filename,data){
-  try{await dl.save({filename,data});toast(`${filename} を書き出しました`)}
-  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'少し待ってからもう一度お試しください':'保存できませんでした。「Copy MD」をお使いください')}
+  try{await dl.save({filename,data});toast(`Saved ${filename}`)}
+  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Wait a moment and try again':'Could not save. Use Copy MD instead.')}
 }
-async function clip(t){try{await navigator.clipboard.writeText(t);toast('コピーしました')}catch{toast('コピーできませんでした')}}
+async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast('Could not copy')}}
 function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
 
 /* 操作 */
@@ -371,7 +372,7 @@ async function act(a,el){
     if(a==='del'){ // 親を消すときは返信も一緒に消し、「Undo」でまとめて戻す
       const all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
       await putAll(p.k,to(()=>null));if(all.some(c=>c.id===edit?.id))edit=null;if(reply===p.id)reply=null;drawPosts(true);
-      toast(all.length>1?`メモと返信${all.length-1}件を削除しました`:p.r?'返信を削除しました':'メモを削除しました',()=>putAll(p.k,to(strip)).then(()=>drawPosts(true)).catch(e=>note(why(e))));
+      toast(all.length>1?`Deleted memo and ${num(all.length-1,'reply','replies')}`:p.r?'Reply deleted':'Memo deleted',()=>putAll(p.k,to(strip)).then(()=>drawPosts(true)).catch(e=>note(why(e))));
     }
   }catch(e){note(why(e))}finally{busy=false}
 }
@@ -389,18 +390,18 @@ if(hot?.ready)hot.ready(restore);else restore(hot?.data);
 (async()=>{
   const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
   use('downloads').then(d=>{dl=d;$('save').hidden=$('all').hidden=!d});
-  const slow='メモをまだ読み込めていません。ページを再読み込みしてください。';
+  const slow='Memos have not loaded yet. Reload the page.';
   const timer=setTimeout(()=>note(slow),10000);
   const[db,user]=await Promise.all([use('db'),use('user')]);
   const id=await user?.id?.();
-  if(!db||!id){clearTimeout(timer);loaded=true;note('このブラウザではメモを保存できません。シークレットウィンドウなら、通常のウィンドウで開いてください。');draw();return}
+  if(!db||!id){clearTimeout(timer);loaded=true;note('This browser cannot save memos. If this is a private window, open the file in a normal window.');draw();return}
   col=db.collection('data/users/'+id);grow();
   col.onSnapshot(s=>{
     days={};s.docs.forEach(d=>{if(isDay(d.id))days[d.id]=d.data()?.posts||{}});
     if(!s.metadata.fromCache){clearTimeout(timer);loaded=true;if($('note').textContent===slow)note('')}
     else if(s.size)loaded=true;
     draw();
-  },()=>{clearTimeout(timer);loaded=true;col=null;note('保存先との接続が切れました。ページを開き直してください。');draw();grow()});
+  },()=>{clearTimeout(timer);loaded=true;col=null;note('Lost connection to storage. Reopen the page.');draw();grow()});
 })();
 }
 </script>
