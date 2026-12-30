@@ -1,7 +1,7 @@
 /* サーバー版の保存先。page.js が m3m0.html の保存層の前に差し込む。単体版には入らない */
 {
 const $=i=>document.getElementById(i),ver=p=>p.e||p.t;
-let cache=null,rev=-1,skip=false,changed=()=>{},es=null,retry;
+let titles={},cache=null,rev=-1,skip=false,changed=()=>{},es=null,retry;
 const status=ok=>$('usage').textContent=`Storage: Server (${ok?'connected':'offline'})`;
 async function call(path,data){
   let r;
@@ -16,7 +16,7 @@ async function all(){
   if(skip){skip=false;return list()} // 直前の保存の結果は手元にある
   try{
     const j=await call('/api/posts');
-    if(j.rev>=rev){rev=j.rev;cache=new Map(j.posts.map(p=>[p.id,p]))} // 待つ間に保存した分を、古い結果で消さない
+    if(j.rev>=rev){rev=j.rev;titles=j.titles;cache=new Map(j.posts.map(p=>[p.id,p]))} // 待つ間に保存した分を、古い結果で消さない
   }catch(e){if(!cache)throw e} // 一度読めていれば、つながらない間も手元の内容を表示する
   return list();
 }
@@ -50,5 +50,5 @@ function listen(){
 }
 document.addEventListener('visibilitychange',listen);
 $('usage').textContent='Storage: Server (connecting…)';
-m3m0.store={all,put,merge,watch(f){changed=f;listen()}};
+m3m0.store={title:u=>Object.hasOwn(titles,u)?titles[u]:'',all,put,merge,watch(f){changed=f;listen()}};
 }
