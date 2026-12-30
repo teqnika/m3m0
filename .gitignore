@@ -1,3 +1,6 @@
 # メモのデータ（公開リポジトリに含めない）
 claude-memos.json
 m3m0-backup-*.json
+# サーバー版のメモと設定（公開リポジトリに含めない）
+server/data/
+.env
