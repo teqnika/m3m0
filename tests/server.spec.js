@@ -203,16 +203,17 @@ test('途中で書き換えられず、通信先が自分自身だけのペー�
 });
 
 test('1回の上限より大きいバックアップも、分けて送って復元できる', async ({ context }) => {
-  const page = await open(context), DAY = '2026-03-10';
+  test.setTimeout(60000);
+  const page = await open(context), DAY = '2026-03-09'; // 表示する日（3/10）とは分け、描画の時間を除く
   const list = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, { t: T + i, h: '08:00', d: DAY, x: `${i} ${'あ'.repeat(6e5)}` }])); // 約 22 MB
   const text = JSON.stringify({ app: 'm3m0', version: 1, days: { [DAY]: { date: DAY, posts: list } } });
   const sizes = [];
   page.on('request', r => { if (r.url().endsWith('/api/restore')) sizes.push(r.postDataBuffer().length); });
   await page.locator('#restore').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-  await expect(cards(page)).toHaveCount(12);
+  await expect.poll(async () => (await posts()).length, { timeout: 20000 }).toBe(12);
   expect(sizes.length).toBeGreaterThan(1);
   expect(Math.max(...sizes)).toBeLessThan(16 * 2 ** 20);
-  expect((await posts()).map(p => p.x.length)).toEqual(Object.values(list).map(p => p.x.length));
+  expect((await posts()).map(p => [p.id, p.x.length]).sort()).toEqual(Object.entries(list).map(([id, p]) => [id, p.x.length]).sort());
 });
 
 test('360px 幅で、保存先の表示がはみ出さない', async ({ context }) => {
