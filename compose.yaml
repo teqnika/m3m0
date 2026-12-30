@@ -1,0 +1,18 @@
+services:
+  m3m0:
+    build: .
+    image: m3m0
+    restart: unless-stopped
+    init: true
+    # m3m0 には認証がないため、初期設定ではこの PC からだけ開ける
+    ports:
+      - "${M3M0_BIND:-127.0.0.1}:${M3M0_PORT:-8080}:8080"
+    volumes:
+      - m3m0-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  m3m0-data:
+    name: m3m0-data

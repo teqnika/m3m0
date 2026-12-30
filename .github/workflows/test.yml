@@ -27,6 +27,21 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
+      # サーバー版のイメージを作って起動し、コンテナを作り直してもメモが残ることを確かめる
+      - name: Docker
+        working-directory: .
+        run: |
+          docker compose up -d --build --wait --wait-timeout 60
+          curl -fsS http://127.0.0.1:8080/ | grep -q "connect-src 'self'"
+          curl -fsS http://127.0.0.1:8080/api/posts -H 'Content-Type: application/json' \
+            -d '{"day":"2026-03-10","base":{},"posts":{"a":{"t":1,"h":"09:00","x":"docker-test"}}}'
+          docker compose down
+          docker compose up -d --wait --wait-timeout 60
+          curl -fsS http://127.0.0.1:8080/api/posts | grep -q docker-test
+      - name: Docker のログ
+        if: failure()
+        working-directory: .
+        run: docker compose logs
 
   # テストが通った PR を自動でマージする。
   # 公開リポジトリなので、フォークからの PR は対象にしない。下書きの PR もマージしない。

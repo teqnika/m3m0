@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-zCq4dP81Zu5V37Aq+RB+8muobYVmoBDEJYW05K8HC3I=' 'sha256-TPzw5x5qxTzSjpf4abF4m99uTm5q43KsXMedpnhLKe0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-sgzcR+bMlPbDrQ9TqYK4mMrJV8btn+htoRGx5wpz/PA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -156,12 +156,13 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.4.2 (93449b9)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.5.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
 <script>
-/* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する */
+/* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する。
+   サーバー版（server/）では、server.js がこの前に差し込む script が m3m0.store を用意し、保存先をサーバーに替える */
 {
 const $=i=>document.getElementById(i);
 let days={},subs=[],conn;
@@ -173,9 +174,16 @@ const open=()=>conn??=(async()=>{
 })().catch(e=>{conn=null;throw e});
 // strict: ディスクへの書き込み完了を待ってから投稿済みにする
 const tx=async(mode,f)=>{const t=(await open()).transaction('posts',mode,{durability:'strict'}),done=new Promise((ok,ng)=>{t.oncomplete=ok;t.onabort=()=>ng(t.error)});done.catch(()=>{});let r;try{r=await f(t.objectStore('posts'))}catch(e){try{t.abort()}catch{}throw e}await done;return r};
+const local={
+  all:()=>tx('readonly',s=>req(s.getAll())),
+  put:(day,posts)=>tx('readwrite',s=>{for(const[id,p]of Object.entries(posts))p?s.put({...p,id,day}):s.delete(id)}),
+  // 今あるメモは消さない。同じメモは、あとから編集されたほうを残す
+  merge:list=>tx('readwrite',async s=>{const old=new Map((await req(s.getAll())).map(p=>[p.id,p.e||p.t]));let n=0;for(const p of list)if(!old.has(p.id)||(p.e||p.t)>old.get(p.id)){s.put(p);n++}return n}),
+};
+const store=m3m0.store||local;
 const emit=()=>{const s={docs:Object.keys(days).sort().map(id=>({id,exists:true,data:()=>days[id]})),metadata:{fromCache:false}};s.size=s.docs.length;subs.forEach(f=>f(s))};
 async function load(){
-  const all=await tx('readonly',s=>req(s.getAll())),out={};
+  const all=await store.all(),out={};
   for(const{id,day,...p}of all)(out[day]??={date:day,posts:{}}).posts[id]=p;
   days=out;emit();showUsage();
 }
@@ -184,6 +192,7 @@ async function load(){
 const size=b=>b<2**20?`${Math.ceil(b/1024)} KB`:b<2**30?`${(b/2**20).toFixed(1)} MB`:`${(b/2**30).toFixed(1)} GB`;
 let asked=0;
 async function showUsage(){
+  if(store!==local)return;
   const n=++asked;let t='Unavailable';
   try{const{usageDetails:u}=await navigator.storage.estimate();if(u)t=size(u.indexedDB||0)}catch{} // 使用量が 0 のときは indexedDB の項目がない
   if(n===asked)$('used').textContent=t; // 後から始めた確認の結果を、古い結果で上書きしない
@@ -191,8 +200,8 @@ async function showUsage(){
 let bus;try{bus=new BroadcastChannel('m3m0');bus.onmessage=()=>load().catch(()=>{})}catch{}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load().catch(()=>{})});
 async function put(day,posts){
-  try{await tx('readwrite',s=>{for(const[id,p]of Object.entries(posts))p?s.put({...p,id,day}):s.delete(id)});await load()}
-  catch(e){console.warn('m3m0:',e);throw{code:e?.name==='QuotaExceededError'?'quota_exceeded':'unavailable'}}
+  try{await store.put(day,posts);await load()}
+  catch(e){console.warn('m3m0:',e);throw{code:str(e?.code)?e.code:e?.name==='QuotaExceededError'?'quota_exceeded':'unavailable'}}
   bus?.postMessage(1);
 }
 const save=async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.json')?'application/json':'text/markdown'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
@@ -225,18 +234,19 @@ $('restore').onchange=async e=>{
     }
   }catch{return m3m0.toast('Not an m3m0 backup file')}
   try{
-    // 今あるメモは消さない。同じメモは、あとから編集されたほうを残す
-    const n=await tx('readwrite',async s=>{const old=new Map((await req(s.getAll())).map(p=>[p.id,p.e||p.t]));let n=0;for(const p of list)if(!old.has(p.id)||(p.e||p.t)>old.get(p.id)){s.put(p);n++}return n});
+    const n=await store.merge(list);
     await load();bus?.postMessage(1);m3m0.toast(n?`Restored ${n} memo${n===1?'':'s'}`:'Nothing to restore');
   }catch(e){console.warn('m3m0:',e);m3m0.toast('Could not restore')}
 };
 try{stamp=localStorage.getItem(stampKey)||''}catch{}showStamp();showUsage();
 m3m0.read(stampKey).then(v=>{v=v||'';if(v>stamp)setStamp(v);else if(stamp>v)setStamp(stamp)}).catch(()=>{});
 
+store.watch?.(()=>load().catch(()=>{}));
+
 const doc=d=>({get:async()=>({exists:true}),update:v=>put(d,v.posts),set:v=>put(d,v.posts)});
 const api={db:{collection:()=>({doc,onSnapshot:(f,ng)=>{subs.push(f);load().catch(ng)}})},user:{id:async()=>'local'},downloads:{save}};
-window.claude={use:async n=>{if(n==='db')try{await open()}catch{return null}return api[n]||null}};
-navigator.storage?.persist?.().catch(()=>{}); // 空き容量不足のときに自動で消されにくくする
+window.claude={use:async n=>{if(n==='db'&&store===local)try{await open()}catch{return null}return api[n]||null}};
+if(store===local)navigator.storage?.persist?.().catch(()=>{}); // 空き容量不足のときに自動で消されにくくする
 }
 </script>
 <script>
@@ -272,7 +282,8 @@ function putAll(k,posts){
   };
   const r=queue.then(run);queue=r.catch(()=>{});return r;
 }
-const why=e=>e?.code==='quota_exceeded'?'Storage is full. Make a backup, then delete old memos.':e?.code==='invalid_argument'?'Could not save. The text is too long, or you do not have write access.':'Could not save. Reload the page and try again. Your text will be kept.';
+const CONFLICT='This memo was changed in another tab or device. Check the new version, or save again to overwrite it.';
+const why=e=>e?.code==='quota_exceeded'?'Storage is full. Make a backup, then delete old memos.':e?.code==='invalid_argument'?'Could not save. The text is too long, or you do not have write access.':e?.code==='conflict'?CONFLICT:e?.code==='offline'?'Could not reach the server. Try again. If it keeps failing, copy your text and reload the page.':'Could not save. Reload the page and try again. Your text will be kept.';
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
 
 /* 表示 */
@@ -362,7 +373,9 @@ async function save(filename,data){
   try{await dl.save({filename,data});toast(`Saved ${filename}`)}
   catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Wait a moment and try again':'Could not save. Use Copy MD instead.')}
 }
-async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast('Could not copy')}}
+// http:// で開いたサーバー版では navigator.clipboard を使えないため、以前からの方法でコピーする
+function copyOld(t){const f=document.activeElement,e=document.createElement('textarea');e.value=t;e.style.position='fixed';document.body.append(e);e.select();let ok=false;try{ok=document.execCommand('copy')}catch{}e.remove();f?.focus();return ok}
+async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast(copyOld(t)?'Copied':'Could not copy')}}
 function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
 
 /* 下書きの保存。file:// では localStorage がまれに空に見え、その間に書いた値も残らない（Chromium 159 で確認）。
@@ -435,14 +448,15 @@ async function act(a,el){
   const p=find(el);if(!p)return;
   if(a==='copy')clip(p.x);
   const focus=i=>{const t=$(i);t.style.height=Math.min(t.scrollHeight+4,innerHeight*.45)+'px';t.focus();t.setSelectionRange(t.value.length,t.value.length);t.parentNode.scrollIntoView({block:'nearest'})};
-  if(a==='edit'){edit={id:p.id,x:p.x};drawPosts(true);focus('editbox')}
-  if(a==='cancel'){edit=null;drawPosts(true)}
+  if(a==='edit'){edit={id:p.id,x:p.x,v:p.e||p.t};drawPosts(true);focus('editbox')}
+  if(a==='cancel'){edit=null;note('');drawPosts(true)}
   if(a==='reply'){reply=p.id;drawPosts(true);focus('replybox')}
   if(a==='rcancel'){delete rd[p.id];reply=null;drawPosts(true)}
   if(a==='fold'){shown.has(p.id)?shown.delete(p.id):shown.add(p.id);drawPosts(true)}
   if(busy)return;busy=true;
   try{
-    if(a==='ok'){const x=edit.x.trimEnd();if(x.trim()&&(x===p.x||await change(p,x))){edit=null;drawPosts(true)}}
+    if(a==='ok'&&edit.v&&edit.v!==(p.e||p.t)){edit.v=p.e||p.t;note(CONFLICT)} // 編集中に、別のタブや端末で変わった
+    else if(a==='ok'){const x=edit.x.trimEnd();if(x.trim()&&(x===p.x||await change(p,x))){edit=null;note('');drawPosts(true)}else if($('note').textContent===CONFLICT)edit.v=0} // 確認を求めたので、次の保存は通す
     if(a==='rsend'){
       const x=(rd[p.id]||'').trimEnd();
       if(x.trim()){const n=new Date();await put(p.k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x,r:p.id});delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true)}
@@ -453,6 +467,16 @@ async function act(a,el){
       toast(all.length>1?`Deleted memo and ${num(all.length-1,'reply','replies')}`:p.r?'Reply deleted':'Memo deleted',()=>putAll(p.k,to(strip)).then(()=>drawPosts(true)).catch(e=>note(why(e))));
     }
   }catch(e){note(why(e))}finally{busy=false}
+}
+// 編集中のメモや返信先が、別のタブや端末で削除されたら、書いていた文章を入力欄に移して残す
+function rescue(){
+  if(busy)return; // この画面での削除
+  const has=id=>Object.values(days).some(d=>d[id]),lost=[];
+  if(edit&&!has(edit.id)){lost.push(edit.x);edit=null}
+  for(const id of Object.keys(rd))if(!has(id)){lost.push(rd[id]);delete rd[id]}
+  if(reply&&!has(reply))reply=null;
+  const l=lost.filter(x=>x.trim());if(!l.length)return;
+  setDraft([$('draft').value,...l].filter(Boolean).join('\n'));note('The memo was deleted. Your unsaved text was moved to the box below.');
 }
 function tick(){const n=ymd();if(n!==today){today=n;if(sel===n)sel=null;draw()}}
 setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
@@ -478,7 +502,7 @@ if(hot?.ready)hot.ready(restore);else restore(hot?.data);
     days={};s.docs.forEach(d=>{if(isDay(d.id))days[d.id]=d.data()?.posts||{}});
     if(!s.metadata.fromCache){clearTimeout(timer);loaded=true;if($('note').textContent===slow)note('')}
     else if(s.size)loaded=true;
-    draw();
+    rescue();draw();
   },()=>{clearTimeout(timer);loaded=true;col=null;note('Lost connection to storage. Reopen the page.');draw();grow()});
 })();
 }

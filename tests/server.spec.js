@@ -1,0 +1,207 @@
+// サーバー版（server/）のテスト。テストごとに、空のデータでサーバーを起動する
+const { test, expect } = require('playwright/test');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const at = hm => new Date(`2026-03-10T${hm}:00+09:00`);
+const T = at('08:00').getTime();
+let data, child, url, errors;
+
+async function start(port = 0) {
+  child = spawn(process.execPath, [resolve(__dirname, '..', 'server', 'server.js')], {
+    env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const [line] = await once(child.stdout, 'data');
+  url = String(line).match(/http:\S+/)[0];
+}
+async function stop(signal = 'SIGTERM') {
+  if (child.exitCode !== null || child.signalCode !== null) return child.exitCode;
+  child.kill(signal);
+  return (await once(child, 'exit'))[0];
+}
+async function open(context) {
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); // CSP 違反もここに出る
+  page.on('request', r => { if (!r.url().startsWith(url) && !/^(blob|data):/.test(r.url())) errors.push(`外部通信: ${r.url()}`); });
+  await page.clock.setFixedTime(at('09:05'));
+  await page.goto(url);
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (connected)');
+  await expect(page.locator('#empty')).not.toHaveText('Loading…');
+  return page;
+}
+const device = async browser => open(await browser.newContext()); // 別の端末
+test.beforeEach(async () => { errors = []; data = mkdtempSync(join(tmpdir(), 'm3m0-')); await start(); });
+test.afterEach(async () => {
+  const found = [...errors]; // サーバーを止めた後の接続エラーは含めない
+  const code = await stop();
+  rmSync(data, { recursive: true });
+  expect(code, '終了コード').toBe(0);
+  expect(found, 'ページ内のエラー、CSP 違反、外部通信').toEqual([]);
+});
+
+const cards = page => page.locator('#posts > article');
+const body = page => cards(page).locator('.body');
+async function post(page, text) {
+  const n = await cards(page).count();
+  await page.locator('#draft').fill(text);
+  await page.locator('#send').click();
+  await expect(cards(page)).toHaveCount(n + 1);
+}
+const edit = async (page, text) => { await page.locator('[data-a=edit]').click(); await page.locator('#editbox').fill(text); };
+const api = (path, value, headers = { 'Content-Type': 'application/json' }) =>
+  fetch(url + path, value === undefined ? {} : { method: 'POST', headers, body: JSON.stringify(value) });
+const posts = async () => (await (await api('/api/posts')).json()).posts;
+
+test('別の端末と同じメモを使え、投稿、編集、削除がすぐ反映される', async ({ context, browser }) => {
+  const a = await open(context), b = await device(browser);
+  await post(a, 'A のメモ');
+  await expect(body(b)).toHaveText(['A のメモ']);
+  await edit(b, 'B が編集');
+  await b.locator('[data-a=ok]').click();
+  await expect(body(a)).toHaveText(['B が編集']);
+  await a.locator('[data-a=del]').click();
+  await expect(cards(b)).toHaveCount(0);
+  await a.locator('#toast button').click();
+  await expect(body(b)).toHaveText(['B が編集']);
+  // ブラウザの中にはメモを保存しない
+  expect((await a.evaluate(() => indexedDB.databases())).map(d => d.name)).not.toContain('m3m0-memos');
+});
+
+test('サーバーを強制終了しても、投稿したメモが残り、画面は自動でつながり直す', async ({ context }) => {
+  const page = await open(context);
+  await post(page, '残るメモ');
+  const { port } = new URL(url);
+  await stop('SIGKILL');
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (offline)');
+  // つながらない間の投稿は、入力欄に戻す
+  await page.locator('#draft').fill('送れないメモ');
+  await page.locator('#send').click();
+  await expect(page.locator('#note')).toContainText('Could not reach the server');
+  await expect(page.locator('#draft')).toHaveValue('送れないメモ');
+  await expect(body(page)).toHaveText(['残るメモ']);
+  await start(port);
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (connected)');
+  await page.locator('#send').click();
+  await expect(body(page)).toHaveText(['残るメモ', '送れないメモ']);
+  await page.reload();
+  await expect(body(page)).toHaveText(['残るメモ', '送れないメモ']);
+  errors = errors.filter(e => !/Failed to load resource|ERR_/.test(e)); // 切断中のエラーは想定どおり
+});
+
+test('編集中に別の端末で変わったメモは、確認してから上書きする', async ({ context, browser }) => {
+  const a = await open(context), b = await device(browser);
+  await post(a, '元');
+  await edit(b, 'B の編集');
+  await edit(a, 'A の編集');
+  await a.clock.setFixedTime(at('09:06'));
+  await a.locator('[data-a=ok]').click();
+  await expect(body(a)).toHaveText(['A の編集']);
+  await expect.poll(async () => (await posts())[0].x).toBe('A の編集');
+  await b.clock.setFixedTime(at('09:07'));
+  await expect(b.locator('#days i')).toHaveText('A の編集'); // B に変更が届いてから保存する
+  await b.locator('[data-a=ok]').click();
+  await expect(b.locator('#note')).toContainText('changed in another tab or device');
+  await expect(b.locator('#editbox')).toHaveValue('B の編集');
+  expect((await posts())[0].x).toBe('A の編集');
+  await b.locator('[data-a=ok]').click();
+  await expect(body(a)).toHaveText(['B の編集']);
+  await expect(b.locator('#note')).toBeHidden();
+});
+
+test('変更の通知が届いていない端末からの保存も、確認なしに上書きしない', async ({ context }) => {
+  await context.addInitScript(() => { // 通知が届かない状態
+    window.EventSource = class { constructor() { setTimeout(() => this.onmessage({ data: '1' })); } };
+  });
+  const page = await open(context);
+  await post(page, '元');
+  const [p] = await posts();
+  await api('/api/restore', { posts: [{ ...p, x: '別の端末', e: p.t + 1000 }] });
+  await edit(page, 'この端末');
+  await page.clock.setFixedTime(at('09:06'));
+  await page.locator('[data-a=ok]').click();
+  await expect(page.locator('#note')).toContainText('changed in another tab or device');
+  expect((await posts())[0].x).toBe('別の端末');
+  await page.locator('[data-a=ok]').click(); // 確認したので、次は保存する
+  await expect(body(page)).toHaveText(['この端末']);
+  errors = errors.filter(e => !/409/.test(e));
+});
+
+test('編集中や返信中のメモが別の端末で削除されても、書いた文章が入力欄に残る', async ({ context, browser }) => {
+  const a = await open(context), b = await device(browser);
+  await post(a, '元');
+  await b.locator('[data-a=reply]').click();
+  await b.locator('#replybox').fill('書きかけの返信');
+  await b.locator('[data-a=edit]').click();
+  await b.locator('#editbox').fill('書きかけの編集');
+  await a.locator('[data-a=del]').click();
+  await expect(b.locator('#draft')).toHaveValue('書きかけの編集\n書きかけの返信');
+  await expect(b.locator('#note')).toContainText('was moved to the box below');
+});
+
+test('単体版のバックアップをサーバー版に復元でき、その逆もできる', async ({ context, page: local }) => {
+  const FILE = pathToFileURL(resolve(__dirname, '..', 'm3m0.html')).href;
+  const backup = async p => {
+    const [d] = await Promise.all([p.waitForEvent('download'), p.locator('#backup').click()]);
+    return readFileSync(await d.path(), 'utf8');
+  };
+  const restore = (p, text) => p.locator('#restore').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await local.clock.setFixedTime(at('09:00'));
+  await local.goto(FILE);
+  await post(local, '単体版のメモ');
+  const page = await open(context);
+  await post(page, 'サーバー版のメモ');
+  await restore(page, await backup(local));
+  await expect(page.locator('#toast')).toContainText('Restored 1 memo');
+  await expect(body(page)).toHaveText(['単体版のメモ', 'サーバー版のメモ']);
+  await restore(local, await backup(page));
+  await expect(body(local)).toHaveText(['単体版のメモ', 'サーバー版のメモ']);
+});
+
+test('不正な入力と別のサイトからの書き込みを受け付けず、途中まで保存することもない', async () => {
+  const good = { t: T, h: '08:00', x: '混入' };
+  for (const [path, value] of [
+    ['/api/posts', { day: '2026-03-10', base: {}, posts: { ok: good, 'bad id!': good } }],
+    ['/api/posts', { day: '2026-03-10', base: {}, posts: { ok: good, ng: { ...good, h: '<b>' } } }],
+    ['/api/posts', { day: 'x', base: {}, posts: { ok: good } }],
+    ['/api/posts', { day: '2026-03-10', posts: { ok: good } }],
+    ['/api/restore', { posts: [{ ...good, id: 'ok', day: '2026-03-10' }, null] }],
+    ['/api/restore', []],
+  ]) expect((await api(path, value)).status, JSON.stringify(value)).toBe(400);
+  // フォームなど、事前確認なしで送れる形式
+  expect((await api('/api/posts', { day: '2026-03-10', base: {}, posts: { ok: good } }, { 'Content-Type': 'text/plain' })).status).toBe(415);
+  // 2件のうち1件が競合したら、もう1件も保存しない
+  await api('/api/restore', { posts: [{ ...good, id: 'a', day: '2026-03-10' }] });
+  expect((await api('/api/posts', { day: '2026-03-10', base: {}, posts: { b: good, a: good } })).status).toBe(409);
+  expect((await posts()).map(p => p.id)).toEqual(['a']);
+  expect((await api('/../server/server.js')).status).toBe(404);
+});
+
+test('途中で書き換えられず、通信先が自分自身だけのページを返す', async () => {
+  const r = await fetch(url), csp = r.headers.get('content-security-policy');
+  expect(csp).toContain("connect-src 'self'");
+  expect(csp).not.toMatch(/https?:|\*/);
+  expect(await r.text()).toContain(`content="${csp.replace("; frame-ancestors 'none'", '')}"`);
+  expect(r.headers.get('cache-control')).toBe('no-store, no-transform');
+});
+
+test('360px 幅で、保存先の表示がはみ出さない', async ({ context }) => {
+  const page = await open(context);
+  await page.setViewportSize({ width: 360, height: 700 });
+  await post(page, 'メモ');
+  expect(await page.evaluate(() => ['main', 'form', 'footer', '#usage'].filter(s => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth; }))).toEqual([]);
+});
+
+test('http:// で開いて navigator.clipboard を使えなくても、コピーできる', async ({ context }) => {
+  await context.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  const page = await open(context);
+  await post(page, 'コピーする');
+  await page.evaluate(() => document.addEventListener('copy', () => { window.copied = document.activeElement.value; }));
+  await page.locator('#copy').click();
+  await expect(page.locator('#toast span')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.copied)).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\nコピーする\n');
+});
