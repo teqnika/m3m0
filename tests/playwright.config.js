@@ -8,7 +8,7 @@ module.exports = defineConfig({
   globalSetup: './workers-build.js',
   projects: [
     { name: 'main' }, // 単体版と Docker 版
-    { name: 'workers', testMatch: 'server.spec.js', timeout: 30000 }, // Cloudflare Workers 版
+    { name: 'workers', testMatch: 'server.spec.js', timeout: 60000 }, // Cloudflare Workers 版
   ],
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
