@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NtPwY+xR2Vo9nW3+joy9a4ejF6+XD+lp6rSjM1oxQ5g=' 'sha256-zn0vV491Cga4XHx/sGXxsdy8x0861UBL8qwMfVeb+PU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NtPwY+xR2Vo9nW3+joy9a4ejF6+XD+lp6rSjM1oxQ5g=' 'sha256-UX0Z26cd0uG6X306z03j0y1/NDHtGzv3/xWf+GaGYo4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -42,11 +42,12 @@ aside{background:var(--side);color:#fff;display:flex;flex-direction:column;overf
 </style>
 <aside aria-label="日付">
 <nav id="days"></nav>
-<div class="tools"><label>日付を開く<input type="date" id="jump" aria-label="日付を開く"></label><button id="all">全日 .md</button><button id="backup">バックアップ</button><label>復元<input type="file" id="restore" accept=".json,application/json" aria-label="バックアップから復元"></label></div>
+<div class="tools"><label>Open date<input type="date" id="jump" aria-label="Open date"></label><button id="all">All .md</button><button id="backup">Backup</button><label>Restore<input type="file" id="restore" accept=".json,application/json" aria-label="Restore from backup"></label></div>
 </aside>
 <style>
 main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;overflow:hidden}
 header{background:var(--card);border-bottom:1px solid var(--rule);padding:14px clamp(12px,2.5vw,28px) 12px}
+#brand{margin:0 0 2px;font-size:15px;font-weight:700;line-height:1.3;letter-spacing:.04em;color:var(--teal)}
 h1{margin:0;font-size:clamp(23px,3.4vw,34px);font-weight:400;line-height:1.2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
 h1 small{font:14px "Noto Sans JP",sans-serif;color:var(--sub)}
 .nav{display:flex;align-items:center;gap:6px}
@@ -99,7 +100,9 @@ form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(
 .box:focus-within{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
 #draft{flex:1;border:0;outline:0;background:none;resize:none;height:44px;max-height:34vh;padding:9px 8px;line-height:1.6}
 #note{margin:0 0 6px;font-size:14px;color:var(--red)}
-#hint{margin:5px 0 0;font-size:13px;color:var(--sub)}
+footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;font-size:13px;color:var(--sub)}
+#hint{margin:0}
+#version{margin:0 0 0 auto;white-space:nowrap}
 @media(hover:none){#hint{display:none}}
 @media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1}}
 #toast{position:fixed;right:16px;bottom:110px;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100vw - 32px)}
@@ -107,17 +110,18 @@ form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(
 </style>
 <main>
 <header>
-<div class="nav"><button id="prev" aria-label="前の日へ" title="前の日へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="次の日へ" title="次の日へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">今日へ</button></div>
-<div class="bar"><input type="search" id="q" placeholder="全日から検索" aria-label="全日から検索"><button class="btn" id="copy">MDをコピー</button><button class="btn" id="save">.mdで保存</button></div>
+<p id="brand">m3m0</p>
+<div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button></div>
+<div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="copy">Copy MD</button><button class="btn" id="save">Save .md</button></div>
 </header>
 <section id="log" aria-label="メモ"><div id="empty"></div><div id="posts"></div></section>
 <form id="form">
 <p id="note" role="status" hidden></p>
-<div class="box"><textarea id="draft" rows="1" aria-label="メモを入力"></textarea><button class="btn on" id="send">投稿</button></div>
-<p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p>
+<div class="box"><textarea id="draft" rows="1" aria-label="メモを入力"></textarea><button class="btn on" id="send">Post</button></div>
+<footer><p id="hint">Ctrl / ⌘ + Enter で投稿、Enter で改行　最終バックアップ: <span id="last"></span></p><p id="version">v1.0.0</p></footer>
 </form>
 </main>
-<div id="toast" role="status" hidden><span></span><button>元に戻す</button></div>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
 <script>
 /* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する */
 {
@@ -235,17 +239,17 @@ function body(x){
   return code?o+`<pre><code>${esc(code.join('\n'))}</code></pre>`:o;
 }
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const ACT=[['edit','編集','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','コピー','M9 9h11v11H9zM5 15H4V4h11v1'],['del','削除','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
+const ACT=[['edit','Edit','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','Copy','M9 9h11v11H9zM5 15H4V4h11v1'],['del','Delete','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
 const late=p=>p.d&&p.d!==p.k?`${Number(p.d.slice(5,7))}/${Number(p.d.slice(8))} に追記`:'';
 const late2=p=>p.r?late(p).replace(' に追記',''):late(p);
 function item(p){
   const ed=edit&&edit.id===p.id;
-  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'編集済み':''].filter(Boolean).join('・'))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" aria-label="メモを編集">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">取消</button><button class="btn on" data-a="ok">保存</button></div></div>`:`<div class="body">${body(p.x)}</div>`);
+  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'編集済み':''].filter(Boolean).join('・'))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" aria-label="メモを編集">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">Cancel</button><button class="btn on" data-a="ok">Save</button></div></div>`:`<div class="body">${body(p.x)}</div>`);
 }
 function card(p){
   const a=document.createElement('article');a.dataset.id=p.id;a.dataset.k=p.k;
   const n=p.re.length,fold=n>3&&!shown.has(p.id)&&!p.re.some(c=>c.id===edit?.id),re=fold?p.re.slice(-2):p.re;
-  a.innerHTML=item(p)+(n?`<div class="thread">${n>3?`<button class="link" data-a="fold">${fold?`前の返信${n-2}件を表示`:'返信をたたむ'}</button>`:''}${re.map(c=>`<div class="rep" data-id="${esc(c.id)}" data-k="${esc(c.k)}">${item(c)}</div>`).join('')}</div>`:'')+(reply===p.id?`<div class="edit rbox"><textarea id="replybox" aria-label="返信を入力" placeholder="返信を入力">\n${esc(rd[p.id]||'')}</textarea><div><button class="btn" data-a="rcancel">取消</button><button class="btn on" data-a="rsend">返信</button></div></div>`:`<button class="link" data-a="reply">返信${rd[p.id]?'（下書きあり）':''}</button>`);
+  a.innerHTML=item(p)+(n?`<div class="thread">${n>3?`<button class="link" data-a="fold">${fold?`Show ${n-2} earlier replies`:'Collapse replies'}</button>`:''}${re.map(c=>`<div class="rep" data-id="${esc(c.id)}" data-k="${esc(c.k)}">${item(c)}</div>`).join('')}</div>`:'')+(reply===p.id?`<div class="edit rbox"><textarea id="replybox" aria-label="返信を入力" placeholder="返信を入力">\n${esc(rd[p.id]||'')}</textarea><div><button class="btn" data-a="rcancel">Cancel</button><button class="btn on" data-a="rsend">Reply</button></div></div>`:`<button class="link" data-a="reply">Reply${rd[p.id]?' (draft)':''}</button>`);
   return a;
 }
 let seen='';
@@ -258,14 +262,14 @@ function drawPosts(force){ // force:手元の操作による再描画。それ�
     const id=p.head?'h'+p.head:p.id,sig=p.head||JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,c.e||0,edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
     let e=old.get(id);old.delete(id);
     if(!e||(e.dataset.s!==sig&&(force||!e.querySelector('textarea')))){
-      let n;if(p.head){n=document.createElement('h3');n.dataset.id=id;n.innerHTML=`<button data-day="${esc(p.head)}">${esc(p.head)}（${wd(p.head)}）</button>`}else n=card(p);
+      let n;if(p.head){n=document.createElement('h3');n.dataset.id=id;n.innerHTML=`<button data-day="${esc(p.head)}">${esc(p.head)}</button>`}else n=card(p);
       n.dataset.s=sig;if(e)e.replaceWith(n);e=n;
     }
     if(box.children[i]!==e)box.insertBefore(e,box.children[i]||null);
   });
   old.forEach(e=>e.remove());
   const n=hits.filter(p=>!p.head).length;
-  $('title').textContent=q?'検索結果':`${md(k)}（${wd(k)}）`;
+  $('title').textContent=q?'検索結果':md(k);
   $('count').textContent=!loaded?'':q?`${n}件`:[k===today?'今日':k.slice(0,4)+'年',n?`${n}件`:''].filter(Boolean).join('　');
   $('empty').hidden=n>0;
   $('empty').innerHTML=!loaded?'読み込んでいます…':q?'<strong>一致するメモはありません</strong>':`<strong>${k===today?'今日の最初のメモをどうぞ':'この日のメモはありません'}</strong>下の入力欄から投稿すると、ここに時刻順で並びます。`;
@@ -281,7 +285,7 @@ function drawDays(){
   for(const k of ks){
     const l=threads(k),mm=k.slice(0,7);
     if(mm!==m){m=mm;o+=`<h2>${k.slice(0,4)}年${Number(k.slice(5,7))}月</h2>`}
-    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)} ${wd(k)}曜日 ${l.length}件"><b class="num">${Number(k.slice(8))}</b><span>${wd(k)}${k===today?'・今日':l.length?`・${l.length}件`:''}<i>${esc(l[0]?.x.split('\n')[0]||'')}</i></span></button>`;
+    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)} ${l.length}件"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'今日':l.length?`${l.length}件`:''}<i>${esc(l[0]?.x.split('\n')[0]||'')}</i></span></button>`;
   }
   const n=$('days'),f=n.contains(document.activeElement)&&document.activeElement.dataset.day;
   if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
@@ -294,7 +298,7 @@ const step=n=>{const[y,m,d]=cur().split('-').map(Number);open(ymd(new Date(y,m-1
 const toMd=k=>`# ${k}（${wd(k)}）\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>`${i?'### 返信 ':'## '}${c.h}${late2(c)?`（${late2(c)}）`:''}\n\n${c.x}\n`)).join('\n');
 async function save(filename,data){
   try{await dl.save({filename,data});toast(`${filename} を書き出しました`)}
-  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'少し待ってからもう一度お試しください':'保存できませんでした。「MDをコピー」をお使いください')}
+  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'少し待ってからもう一度お試しください':'保存できませんでした。「Copy MD」をお使いください')}
 }
 async function clip(t){try{await navigator.clipboard.writeText(t);toast('コピーしました')}catch{toast('コピーできませんでした')}}
 function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
@@ -350,7 +354,7 @@ async function act(a,el){
       const x=(rd[p.id]||'').trimEnd();
       if(x.trim()){const n=new Date();await put(p.k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x,r:p.id});delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true)}
     }
-    if(a==='del'){ // 親を消すときは返信も一緒に消し、「元に戻す」でまとめて戻す
+    if(a==='del'){ // 親を消すときは返信も一緒に消し、「Undo」でまとめて戻す
       const all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
       await putAll(p.k,to(()=>null));if(all.some(c=>c.id===edit?.id))edit=null;if(reply===p.id)reply=null;drawPosts(true);
       toast(all.length>1?`メモと返信${all.length-1}件を削除しました`:p.r?'返信を削除しました':'メモを削除しました',()=>putAll(p.k,to(strip)).then(()=>drawPosts(true)).catch(e=>note(why(e))));

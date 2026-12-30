@@ -48,11 +48,42 @@ test('CSP のハッシュが script の内容と一致し、通信先を許可�
   expect(csp).not.toMatch(/connect-src|https?:|\*/);
 });
 
+test('ツール名とバージョンを表示し、画面に曜日を表示しない', async ({ page }) => {
+  await expect(page.locator('header #brand')).toHaveText('m3m0');
+  await expect(page.locator('footer #version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await post(page, 'メモ');
+  await page.locator('#prev').click();
+  await post(page, 'メモ');
+  const weekday = /[（(][日月火水木金土][）)]|[日月火水木金土]曜|[日月火水木金土]・/;
+  await expect(page.locator('#days button span')).toHaveText(['今日メモ', '1件メモ']);
+  await expect(page.locator('body')).not.toContainText(weekday, { useInnerText: true });
+  await page.locator('#q').fill('メモ');
+  await expect(page.locator('#posts h3')).toHaveText(['2026-03-10', '2026-03-09']);
+  for (const b of await page.locator('#days button').all()) expect(await b.getAttribute('aria-label')).not.toMatch(weekday);
+});
+
+test('ボタンの表示が英語になっている', async ({ page }) => {
+  await post(page, 'メモ');
+  for (let i = 0; i < 4; i++) {
+    await page.locator('[data-a=reply]').click();
+    await page.locator('#replybox').fill('返信');
+    await page.locator('[data-a=rsend]').click();
+    await expect(page.locator('#replybox')).toHaveCount(0);
+  }
+  await expect(page.locator('[data-a=fold]')).toHaveText('Show 2 earlier replies');
+  await page.locator('[data-a=reply]').click();
+  await page.locator('article > .top [data-a=edit]').click();
+  const labels = await page.locator('main button, #toast button, .tools button, .tools label').evaluateAll(
+    es => es.flatMap(e => [e.textContent, e.title, e.getAttribute('aria-label') || '']));
+  expect(labels).toEqual(expect.arrayContaining(['Post', 'Today', 'Backup', 'Restore', 'Undo', 'Edit', 'Reply', 'Cancel']));
+  expect(labels.filter(t => /[^\x00-\x7F]/.test(t))).toEqual([]);
+});
+
 test('投稿したメモが時刻つきで表示され、再読み込み後も残る', async ({ page }) => {
   await expect(page.locator('#send')).toBeDisabled();
   await post(page, '最初のメモ');
   await expect(page.locator('#draft')).toHaveValue('');
-  await expect(page.locator('#title')).toHaveText('3月10日（火）');
+  await expect(page.locator('#title')).toHaveText('3月10日');
   await page.reload();
   await expect(body(page)).toHaveText(['最初のメモ']);
   await expect(cards(page).locator('time b')).toHaveText('09:05');
@@ -84,7 +115,7 @@ test('編集すると内容が変わり「編集済み」と表示される', as
   await expect(cards(page).locator('time')).toContainText('編集済み');
 });
 
-test('親メモを削除すると返信も消え、「元に戻す」で両方戻る', async ({ page }) => {
+test('親メモを削除すると返信も消え、「Undo」で両方戻る', async ({ page }) => {
   await post(page, '親メモ');
   await page.locator('[data-a=reply]').click();
   await page.locator('#replybox').fill('返信メモ');
@@ -124,13 +155,13 @@ test('チェックボックスの状態が保存される', async ({ page }) => 
   await expect(box.nth(1)).toBeChecked();
 });
 
-test('前の日に追記でき、「今日へ」で戻れる', async ({ page }) => {
+test('前の日に追記でき、「Today」で戻れる', async ({ page }) => {
   await page.locator('#prev').click();
-  await expect(page.locator('#title')).toHaveText('3月9日（月）');
+  await expect(page.locator('#title')).toHaveText('3月9日');
   await post(page, '昨日の分');
   await expect(cards(page).locator('time')).toContainText('3/10 に追記');
   await page.locator('#now').click();
-  await expect(page.locator('#title')).toHaveText('3月10日（火）');
+  await expect(page.locator('#title')).toHaveText('3月10日');
   await expect(cards(page)).toHaveCount(0);
   await page.locator('#days [data-day="2026-03-09"]').click();
   await expect(body(page)).toHaveText(['昨日の分']);
