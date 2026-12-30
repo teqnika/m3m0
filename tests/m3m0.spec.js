@@ -138,10 +138,95 @@ test('Ctrl+Enter で投稿し、Enter だけでは改行する', async ({ page }
   await expect(body(page).locator('p')).toHaveText(['一行目', '二行目']);
 });
 
+// 下書きと最終バックアップ日は m3m0-settings に保存する。書き込みは入力の直後に終わらないため、テストでは保存を待つ
+const setting = (page, key) => page.evaluate(k => window.m3m0.read(k), key);
+const draftSaved = (page, text) => expect.poll(async () => (await setting(page, 'm3m0-draft'))?.x).toBe(text);
+// localStorage がまれに空に見え、書いた値も残らない Chromium の動作を再現する。addInitScript より後に開いたページで有効
+const breakLocalStorage = page => page.addInitScript(() => {
+  Storage.prototype.getItem = () => null;
+  Storage.prototype.setItem = () => {};
+});
+// ふつうに読めるページと混ぜるときは、localStorage の中身を固定する（実際の Chromium の動作に左右されないようにする）
+const fixLocalStorage = (page, items) => page.addInitScript(v => {
+  Storage.prototype.getItem = k => v[k] ?? null;
+  Storage.prototype.setItem = (k, x) => { v[k] = x; };
+}, items);
+const draft = page => page.locator('#draft');
+
 test('書きかけの下書きが再読み込み後も残る', async ({ page }) => {
-  await page.locator('#draft').fill('書きかけ');
+  await draft(page).fill('書きかけ');
+  await draftSaved(page, '書きかけ');
   await page.reload();
-  await expect(page.locator('#draft')).toHaveValue('書きかけ');
+  await expect(draft(page)).toHaveValue('書きかけ');
+});
+
+test('localStorage が空に見えても、下書きと最終バックアップ日が残る', async ({ page }) => {
+  await breakLocalStorage(page);
+  await page.reload();
+  await draft(page).pressSequentially('書きかけ');
+  await draftSaved(page, '書きかけ');
+  await page.reload();
+  await expect(draft(page)).toHaveValue('書きかけ');
+  await expect(page.locator('#send')).toBeEnabled();
+  await page.locator('#send').click();
+  await expect(cards(page)).toHaveCount(1);
+  await draftSaved(page, '');
+  await download(page, '#backup');
+  await expect.poll(() => setting(page, 'm3m0-backup')).toBe('2026-03-10');
+  await page.reload();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(page.locator('#last')).toHaveText('2026-03-10');
+  await expect(draft(page)).toHaveValue(''); // 投稿済みの下書きは戻らない
+});
+
+test('1.4.1 以前の下書きと最終バックアップ日を引き継ぐ', async ({ page, context }) => {
+  const old = await context.newPage();
+  await fixLocalStorage(old, { 'memo-draft': '旧版の下書き', 'm3m0-backup': '2026-03-01' });
+  await old.goto(URL_);
+  await expect(draft(old)).toHaveValue('旧版の下書き');
+  await draftSaved(old, '旧版の下書き');
+  await expect.poll(() => setting(old, 'm3m0-backup')).toBe('2026-03-01');
+  await breakLocalStorage(page);
+  await page.reload();
+  await expect(draft(page)).toHaveValue('旧版の下書き');
+  await expect(page.locator('#last')).toHaveText('2026-03-01');
+});
+
+test('localStorage と IndexedDB の下書きが違うときは、新しいほうを使い、旧版のタブで書いた分も失わない', async ({ page, context }) => {
+  const copy = (x, t) => JSON.stringify({ x, t });
+  for (const [name, items, saved, expected] of [
+    ['IndexedDB のほうが新しい', { 'memo-draft': '古い', 'm3m0-draft': copy('古い', 1) }, { x: '新しい', t: 2 }, '新しい'],
+    ['投稿して空にしたほうが新しい', { 'memo-draft': '投稿済み', 'm3m0-draft': copy('投稿済み', 1) }, { x: '', t: 2 }, ''],
+    ['localStorage のほうが新しい', { 'memo-draft': '新しい', 'm3m0-draft': copy('新しい', 2) }, { x: '古い', t: 1 }, '新しい'],
+    ['旧版のタブが後から書いた', { 'memo-draft': '旧版で書いた', 'm3m0-draft': copy('前の値', 1) }, { x: '前の値', t: 1 }, '旧版で書いた'],
+    ['旧版の下書きが見えない間に書いた', { 'memo-draft': '旧版の下書き' }, { x: '後から書いた', t: 2, blank: true }, '旧版の下書き\n後から書いた'],
+  ]) await test.step(name, async () => {
+    await page.evaluate(v => window.m3m0.write(s => s.put(v, 'm3m0-draft')), saved);
+    const p = await context.newPage();
+    await fixLocalStorage(p, items);
+    await p.goto(URL_);
+    await draftSaved(p, expected);
+    await expect(draft(p)).toHaveValue(expected);
+    await p.close();
+  });
+});
+
+test('保存した下書きを読み込む前に入力しても、どちらも残る', async ({ page }) => {
+  await draft(page).fill('前の下書き');
+  await draftSaved(page, '前の下書き');
+  await breakLocalStorage(page);
+  await page.addInitScript(() => {
+    const list = indexedDB.databases.bind(indexedDB);
+    const gate = new Promise(done => { window.go = done; });
+    indexedDB.databases = () => gate.then(list);
+  });
+  await page.reload();
+  await draft(page).pressSequentially('入力');
+  await page.evaluate(() => window.go());
+  await expect(draft(page)).toHaveValue('前の下書き\n入力');
+  await page.keyboard.type('中');
+  await expect(draft(page)).toHaveValue('前の下書き\n入力中');
+  await draftSaved(page, '前の下書き\n入力中');
 });
 
 test('編集すると内容が変わり「Edited」と表示される', async ({ page }) => {
@@ -311,18 +396,19 @@ test('IndexedDB の使用量を表示し、投稿、削除、別タブの変更�
   await expect(page.locator('footer #usage')).toHaveText(/^IndexedDB usage: \d+ KB$/);
   // 圧縮で小さくならないよう、不規則な文字列を使う
   const big = page => page.evaluate(() => Array.from({ length: 200000 }, () => String.fromCharCode(0x4e00 + Math.random() * 20000)).join(''));
+  // 1 件で約 400 KB。下書きなどを置く m3m0-settings の約 72 KB も加わる
   await post(page, await big(page));
-  await expect(used).toHaveText(/^[34]\d\d KB$/);
+  await expect(used).toHaveText(/^[45]\d\d KB$/);
   const tab = await context.newPage();
   await tab.clock.setFixedTime(at('09:06'));
   await tab.goto(URL_);
   await expect(cards(tab)).toHaveCount(1);
   await post(tab, await big(tab));
-  await expect(used).toHaveText(/^[789]\d\d KB$/);
+  await expect(used).toHaveText(/^[89]\d\d KB$/);
   await tab.close();
   await cards(page).first().locator('[data-a=del]').click();
   await expect(cards(page)).toHaveCount(1);
-  await expect(used).toHaveText(/^[34]\d\d KB$/);
+  await expect(used).toHaveText(/^[45]\d\d KB$/);
 });
 
 test('使用量の単位を切り替え、値を得られないときはそう表示する', async ({ page }) => {
