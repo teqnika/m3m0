@@ -12,11 +12,13 @@ let errors;
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); // CSP 違反もここに出る
+  page.on('request', r => { if (!/^(file|blob|data):/.test(r.url())) errors.push(`外部通信: ${r.url()}`); });
   await page.clock.setFixedTime(at('09:05'));
   await page.goto(URL_);
   await expect(page.locator('#empty')).toContainText('今日の最初のメモをどうぞ');
 });
-test.afterEach(() => expect(errors, 'ページ内のエラー').toEqual([]));
+test.afterEach(() => expect(errors, 'ページ内のエラー、CSP 違反、外部通信').toEqual([]));
 
 const cards = page => page.locator('#posts > article');
 const body = page => cards(page).locator('.body');
@@ -237,4 +239,85 @@ test('別のタブでの投稿がすぐ反映される', async ({ page, context 
   await expect(tab.locator('#empty')).toContainText('今日の最初のメモをどうぞ');
   await post(tab, '別タブのメモ');
   await expect(body(page)).toHaveText(['別タブのメモ']);
+});
+
+test('フッタに著作権、版番号、コミット番号、リンクを表示する', async ({ page }) => {
+  await expect(page.locator('#about')).toHaveText(/^© 2026 3x4and2 ・ v\d+\.\d+\.\d+ \(([0-9a-f]{7}|開発版)\) ・ Changelog ・ GitHub$/);
+  const version = (await page.locator('#version').textContent()).match(/^v(\S+)/)[1];
+  const latest = readFileSync(resolve(__dirname, '..', 'CHANGELOG.md'), 'utf8').match(/^## (\S+?)（/m)[1];
+  expect(latest, 'CHANGELOG の最新の版').toBe(version);
+  expect(await page.locator('#about a').evaluateAll(l => l.map(a => [a.getAttribute('href'), a.target, a.rel]))).toEqual([
+    ['https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md', '_blank', 'noopener noreferrer'],
+    ['https://github.com/teqnika/m3m0', '_blank', 'noopener noreferrer'],
+  ]);
+});
+
+test('行き先を見間違えやすい URL はリンクにしない', async ({ page }) => {
+  await post(page, 'https://example.com@evil.example/ https://example.com%2f@evil.example/ https://a%2eexample/ https://example.com/a%20b@c');
+  await expect(body(page).locator('a')).toHaveText(['https://example.com/a%20b@c']);
+  await expect(body(page)).toContainText('https://example.com@evil.example/');
+});
+
+for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
+  test(`${width}px・${colorScheme} で、はみ出さず、コントラスト比が 4.5:1 以上`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.emulateMedia({ colorScheme });
+    await page.locator('#prev').click(); // Today ボタンも並び、ヘッダが最も混み合う
+    await post(page, `# 見出し\n**太字** \`code\` https://example.com/${'a'.repeat(80)}\n- [x] 済\n- 項目\n> 引用\n\`\`\`\ncode\n\`\`\``);
+    const found = await page.evaluate(() => {
+      const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const rgba = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const mix = (f, b, a = f[3]) => [0, 1, 2].map(i => f[i] * a + b[i] * (1 - a)).concat(1);
+      const parents = e => { const l = []; for (; e; e = e.parentElement) l.unshift(e); return l; };
+      const lum = c => { const [r, g, b] = c.slice(0, 3).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (e, color) => {
+        const bg = parents(e).reduce((b, x) => mix(rgba(getComputedStyle(x).backgroundColor), b), [255, 255, 255, 1]);
+        const fg = mix(rgba(color), bg, parents(e).reduce((o, x) => o * getComputedStyle(x).opacity, 1));
+        const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const bad = [];
+      for (const e of document.querySelectorAll('body *')) {
+        if (e.closest('script,style,svg') || !e.getClientRects().length) continue;
+        const name = `${e.tagName}#${e.id}.${e.className}`;
+        const text = [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim());
+        if (text && !e.disabled) { const r = ratio(e, getComputedStyle(e).color); if (r < 4.5) bad.push(`${name} ${r.toFixed(2)}`); }
+        if (e.placeholder) { const r = ratio(e, getComputedStyle(e, '::placeholder').color); if (r < 4.5) bad.push(`${name} の案内文 ${r.toFixed(2)}`); }
+        const box = e.getBoundingClientRect();
+        if (box.right > innerWidth + 0.5 || (/^(MAIN|HEADER|FORM|FOOTER|H1)$/.test(e.tagName) && e.scrollWidth > e.clientWidth)) bad.push(`${name} がはみ出す`);
+      }
+      return bad;
+    });
+    expect(found).toEqual([]);
+    // 通知は入力欄に重ならない
+    await page.locator('[data-a=del]').click();
+    const toast = await page.locator('#toast').boundingBox(), form = await page.locator('#form').boundingBox();
+    expect(toast.y + toast.height).toBeLessThanOrEqual(form.y);
+    expect(toast.x).toBeGreaterThanOrEqual(form.x);
+  });
+}
+
+test('キーボードだけで投稿、編集、削除、取り消しができる', async ({ page }) => {
+  const tabTo = async selector => {
+    for (let i = 0; i < 40; i++) {
+      if (await page.evaluate(s => document.activeElement.matches(s), selector)) return;
+      await page.keyboard.press('Tab');
+    }
+    throw new Error(`Tab で ${selector} に移れない`);
+  };
+  await tabTo('#draft');
+  await page.keyboard.type('キーで投稿');
+  await page.keyboard.press('Control+Enter');
+  await expect(body(page)).toHaveText(['キーで投稿']);
+  await tabTo('[data-a=edit]');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('と編集');
+  await page.keyboard.press('Control+Enter');
+  await expect(body(page)).toHaveText(['キーで投稿と編集']);
+  await tabTo('[data-a=del]');
+  await page.keyboard.press('Enter');
+  await expect(cards(page)).toHaveCount(0);
+  await tabTo('#toast button');
+  await page.keyboard.press('Enter');
+  await expect(body(page)).toHaveText(['キーで投稿と編集']);
 });
