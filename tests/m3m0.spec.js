@@ -52,6 +52,7 @@ test('CSP のハッシュが script の内容と一致し、通信先を許可�
 
 test('ツール名とバージョンを表示し、画面に曜日を表示しない', async ({ page }) => {
   await expect(page.locator('header #brand')).toHaveText('m3m0');
+  await expect(page.locator('#sum')).toBeHidden(); // AI の要約はサーバー版だけ
   await expect(page.locator('footer #version')).toHaveText(/^v\d+\.\d+\.\d+ \(([0-9a-f]{7}|dev)\)$/);
   await post(page, 'メモ');
   await page.locator('#prev').click();
@@ -282,36 +283,42 @@ test('チェックボックスの状態が保存される', async ({ page }) => 
 
 test('メモを翌日にコピーでき、元のメモは変わらず、「Undo」で取り消せる', async ({ page }) => {
   await post(page, '- [ ] 続き\n本文');
-  await page.locator('[data-a=reply]').click();
-  await page.locator('#replybox').fill('返信');
-  await page.locator('[data-a=rsend]').click();
-  await expect(page.locator('.rep')).toHaveCount(1);
+  for (const [i, text] of ['返信1', '返信2'].entries()) {
+    await page.clock.setFixedTime(at(`09:0${i + 6}`));
+    await page.locator('[data-a=reply]').click();
+    await page.locator('#replybox').fill(text);
+    await page.locator('[data-a=rsend]').click();
+    await expect(page.locator('.rep')).toHaveCount(i + 1);
+  }
   const next = page.locator('#days [data-day="2026-03-11"]');
   await page.locator('article > .top [data-a=next]').click();
-  await expect(page.locator('#toast span')).toHaveText('Copied to Mar 11');
+  await expect(page.locator('#toast span')).toHaveText('Copied memo and 2 replies to Mar 11');
   await expect(page.locator('#title')).toHaveText('Mar 10'); // 表示中の日は変わらない
   await expect(cards(page)).toHaveCount(1);
   await expect(next).toContainText('1 memo');
   await page.locator('#toast button').click();
   await expect(next).toHaveCount(0);
-  await expect(page.locator('.rep')).toHaveCount(1);
-  // メモは本文だけ、返信はその返信だけがコピーされる
+  await expect(page.locator('.rep')).toHaveCount(2);
+  // メモは返信ごと、返信はその返信だけがコピーされる
   await page.locator('article > .top [data-a=next]').click();
   await expect(next).toContainText('1 memo');
-  await page.clock.setFixedTime(at('09:06'));
-  await page.locator('.rep [data-a=next]').click();
+  await page.clock.setFixedTime(at('09:10'));
+  await page.locator('.rep [data-a=next]').first().click();
+  await expect(page.locator('#toast span')).toHaveText('Copied to Mar 11');
   await expect(next).toContainText('2 memos');
   await page.reload();
   await next.click();
   await expect(cards(page)).toHaveCount(2);
-  await expect(page.locator('.rep')).toHaveCount(0);
-  await expect(cards(page).locator('time')).toHaveText(['09:05Added Mar 10', '09:06Added Mar 10']);
-  await expect(body(page).nth(1)).toHaveText('返信');
+  await expect(page.locator('.rep .body')).toHaveText(['返信1', '返信2']);
+  await expect(cards(page).nth(0).locator('time')).toHaveText(['09:07Added Mar 10', '09:07Mar 10', '09:07Mar 10']);
+  await expect(cards(page).nth(1).locator('time')).toHaveText(['09:10Added Mar 10']);
+  await expect(cards(page).nth(1).locator('.body')).toHaveText('返信1');
   // コピーを変えても、元のメモは変わらない
   await cards(page).locator('input[type=checkbox]').click();
   await expect(cards(page).locator('time').first()).toContainText('Edited');
   await page.locator('#prev').click();
   await expect(cards(page).locator('input[type=checkbox]')).not.toBeChecked();
+  await expect(page.locator('.rep .body')).toHaveText(['返信1', '返信2']);
 });
 
 test('翌日へのコピーは、今日ではなくメモの日の次の日に入り、年もまたぐ', async ({ page }) => {

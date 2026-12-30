@@ -16,6 +16,7 @@ async function all(){
   if(skip){skip=false;return list()} // 直前の保存の結果は手元にある
   try{
     const j=await call('/api/posts');
+    m3m0.store.ai=!!j.ai;
     if(j.rev>=rev){rev=j.rev;titles=j.titles;cache=new Map(j.posts.map(p=>[p.id,p]))} // 待つ間に保存した分を、古い結果で消さない
   }catch(e){if(!cache)throw e} // 一度読めていれば、つながらない間も手元の内容を表示する
   return list();
@@ -50,5 +51,5 @@ function listen(){
 }
 document.addEventListener('visibilitychange',listen);
 $('usage').textContent='Storage: Server (connecting…)';
-m3m0.store={title:u=>Object.hasOwn(titles,u)?titles[u]:'',all,put,merge,watch(f){changed=f;listen()}};
+m3m0.store={title:u=>Object.hasOwn(titles,u)?titles[u]:'',all,put,merge,ai:false,summarize:async day=>(await call('/api/summary',{day})).text,watch(f){changed=f;listen()}};
 }

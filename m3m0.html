@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-VwGylGqiJFwUDVd81nujsJ30n2SHA/g5C1rSmZ0vqA0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-acctCKmn44jjGn8OMfO5FMoeA01Z3rovnGAiGyIOqYQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -98,6 +98,10 @@ h1 small{font:14px "Noto Sans JP",sans-serif;color:var(--sub)}
 #q{flex:1 1 130px;height:44px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:0 12px}
 .btn{height:44px;padding:0 14px;border:1px solid var(--teal);border-radius:6px;color:var(--teal);font-size:14px;font-weight:500;white-space:nowrap}
 .btn.on{background:var(--teal);color:var(--on)}
+#summary{max-width:860px;max-height:40vh;overflow-y:auto;margin-top:10px;padding:2px 8px 10px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg)}
+#summary .top{display:flex;align-items:center;gap:8px;min-height:44px}
+#summary h2{flex:1;margin:0;font-size:14px;font-weight:700;color:var(--teal)}
+#summary p[role]{margin:0;font-size:14px;color:var(--sub)}#summary p:empty{display:none}
 #log{overflow-y:auto;padding:16px clamp(12px,2.5vw,28px)}
 #posts{display:grid;gap:10px;max-width:860px}
 #posts h3{margin:10px 0 0}
@@ -141,7 +145,7 @@ footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;f
 #hint,#usage{margin:0}
 #about{margin:0 0 0 auto}#about a{color:inherit}#about span,#about a{white-space:nowrap}
 @media(hover:none){#hint{display:none}}
-@media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1}}
+@media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1 0 auto;padding:0 6px}#summary{max-height:26vh}}
 form{position:relative}
 #toast{position:absolute;right:16px;bottom:calc(100% + 10px);background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100% - 32px)}
 #toast button{height:40px;padding:0 10px;font-weight:700;text-decoration:underline;white-space:nowrap}
@@ -150,13 +154,14 @@ form{position:relative}
 <header>
 <div class="top1"><p id="brand">m3m0</p><label>Theme<select id="theme" autocomplete="off"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
 <div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button></div>
-<div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="copy">Copy MD</button><button class="btn" id="save">Save .md</button></div>
+<div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="sum" hidden>Summary</button><button class="btn" id="copy">Copy MD</button><button class="btn" id="save">Save .md</button></div>
+<section id="summary" aria-label="AI summary" hidden><div class="top"><h2>AI summary</h2><button class="link" data-s="copy">Copy</button><button class="link" data-s="post" aria-label="Post summary as a memo">Post</button><button class="link" data-s="close">Close</button></div><p role="status"></p><div class="body" lang="ja"></div></section>
 </header>
 <section id="log" aria-label="Memos"><div id="empty"></div><div id="posts"></div></section>
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.9.0 (38dd8e5)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.9.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -350,7 +355,7 @@ function drawPosts(force){ // force:手元の操作による再描画。それ�
   $('empty').hidden=n>0;
   $('empty').innerHTML=!loaded?'Loading…':q?'<strong>No matching memos</strong>':`<strong>${k===today?'Write your first memo of the day':'No memos on this day'}</strong>Memos you post below appear here in time order.`;
   $('prev').hidden=$('next').hidden=!!q;$('now').hidden=!q&&k===today;
-  $('copy').disabled=$('save').disabled=!!q||!n;
+  $('copy').disabled=$('save').disabled=!!q||!n;drawSum();
   $('all').disabled=!keys().length;
   $('draft').placeholder=k===today?'Memo for today':`Add to ${md(k)}`;
   if(stick)log.scrollTop=q?0:log.scrollHeight;
@@ -387,6 +392,36 @@ async function save(filename,data){
 function copyOld(t){const f=document.activeElement,e=document.createElement('textarea');e.value=t;e.style.position='fixed';document.body.append(e);e.select();let ok=false;try{ok=document.execCommand('copy')}catch{}e.remove();f?.focus();return ok}
 async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast(copyOld(t)?'Copied':'Could not copy')}}
 function toast(t,undo){const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{e.hidden=true;undo?.()};e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,undo?8000:3000)}
+
+/* AI の要約。サーバー版だけが、AI を使えるとき m3m0.store.ai を true にする。押したときだけメモを送り、結果は投稿するまで保存しない */
+const sums=new Map(),SUMMARY='# Summary\n\n'; // 日付ごとの {text} か {msg}。text も msg もない間は作成中。SUMMARY は server/summary.js と合わせる
+const SUMERR={ai_limit:'The free daily AI limit is used up. It resets at 00:00 UTC.',too_long:'This day has too much text to summarize.',no_memos:'There are no memos to summarize.',offline:'Could not reach the server. Try again, or reload the page.'};
+function drawSum(){
+  const k=cur(),s=sums.get(k),q=!!$('q').value.trim(),e=$('summary'),b=e.querySelector('.body');
+  $('sum').hidden=!m3m0.store?.ai;
+  $('sum').disabled=q||!list(k).length||!!s&&!s.text&&!s.msg;
+  e.hidden=q||!s;if(e.hidden)return;
+  const p=e.querySelector('[role=status]'),t=s.text?'':s.msg||'Summarizing…';if(p.textContent!==t)p.textContent=t;
+  if(b.dataset.x!==(s.text||'')){b.dataset.x=s.text||'';b.innerHTML=s.text?body(s.text):'';b.querySelectorAll('input').forEach(i=>i.disabled=true)}
+  for(const n of['copy','post'])e.querySelector(`[data-s=${n}]`).hidden=!s.text;
+}
+$('sum').onclick=async()=>{
+  const k=cur(),s={};sums.set(k,s);drawSum();
+  try{s.text=await m3m0.store.summarize(k)}catch(e){s.msg=SUMERR[e?.code]||'Could not create a summary. Try again later.'}
+  drawSum();
+};
+$('summary').onclick=async e=>{
+  const a=e.target.dataset.s,k=cur(),s=sums.get(k);if(!a||!s)return;
+  if(a==='copy')return clip(s.text);
+  if(a==='post'){
+    if(s.busy)return;s.busy=true;
+    const n=new Date();
+    try{await put(k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x:SUMMARY+s.text});note('');toast('Posted')}
+    catch(e){s.busy=false;return note(why(e))}
+  }
+  if(sums.get(k)===s)sums.delete(k);
+  drawSum();if(k===cur())$('sum').focus();
+};
 
 /* 下書きの保存。file:// では localStorage がまれに空に見え、その間に書いた値も残らない（Chromium 159 で確認）。
    そのため IndexedDB にも {x:本文, t:時刻} で保存し、起動時に新しいほうを使う。
@@ -471,9 +506,13 @@ async function act(a,el){
       const x=(rd[p.id]||'').trimEnd();
       if(x.trim()){const n=new Date();await put(p.k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x,r:p.id});delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true)}
     }
-    if(a==='next'){ // 押したメモか返信の本文だけを、翌日の新しいメモにする。元のメモは変えない
-      const n=new Date(),k=shift(p.k,1),id=newId(n);
-      if(isDay(k)){await put(k,id,{t:n.getTime(),h:hm(n),d:ymd(n),x:p.x});note('');toast(`Copied to ${md(k)}`,()=>put(k,id,null).catch(e=>note(why(e))))}
+    if(a==='next'){ // 押したメモを、返信ごと翌日にコピーする。返信のボタンでは、その返信だけを通常のメモにする。元のメモは変えない
+      const n=new Date(),k=shift(p.k,1),all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],ids=all.map((c,i)=>newId(new Date(+n+i)));
+      const to=f=>Object.fromEntries(all.map((c,i)=>[ids[i],f(c,i)])); // 時刻を 1 ミリ秒ずつずらし、返信の順番を保つ
+      if(isDay(k)){
+        await putAll(k,to((c,i)=>({t:+n+i,h:hm(n),d:ymd(n),x:c.x,...(i&&{r:ids[0]})})));note('');
+        toast(`Copied ${all.length>1?`memo and ${num(all.length-1,'reply','replies')} `:''}to ${md(k)}`,()=>putAll(k,to(()=>null)).catch(e=>note(why(e))));
+      }
     }
     if(a==='del'){ // 親を消すときは返信も一緒に消し、「Undo」でまとめて戻す
       const all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
