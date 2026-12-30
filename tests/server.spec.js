@@ -365,6 +365,28 @@ test('その日のメモだけを AI に送り、要約をコピー、投稿で�
   } finally { close(); }
 });
 
+test('要約をもう一度投稿すると、前の要約を置き換え、Undo で戻せる', async ({ context }) => {
+  const close = await startWithAI();
+  try {
+    const p = (id, n, x, r) => ({ id, day: '2026-03-10', t: T + n, h: `08:0${n}`, x, ...(r && { r }) });
+    const before = [p('a', 0, '会議'), p('s1', 1, '# Summary\n\n古い要約1'), p('s2', 2, '## Summary\n\n古い要約2'), p('r', 3, '要約への返信', 's1')];
+    await api('/api/restore', { posts: before });
+    const page = await open(context), all = async () => (await posts()).map(({ id, x, r }) => [id, x.slice(0, 16), r]).sort();
+    const saved = await all();
+    await page.locator('#sum').click();
+    await page.locator('#summary [data-s=post]').click();
+    await expect(page.locator('#toast span')).toHaveText('Summary replaced');
+    await expect(cards(page)).toHaveCount(2);
+    await expect(cards(page).first()).toContainText('[08:00]');
+    await expect(cards(page).first()).toContainText('要約への返信');
+    await expect(cards(page).first()).not.toContainText('古い要約');
+    expect((await posts()).map(q => [q.id, q.r]).sort()).toEqual([['a', undefined], ['r', 's2'], ['s2', undefined]]);
+    await page.locator('#toast button').click();
+    await expect(cards(page)).toHaveCount(3);
+    expect(await all()).toEqual(saved);
+  } finally { close(); }
+});
+
 test('AI を使えないときは理由を表示し、メモはそのまま残る', async ({ context }) => {
   const close = await startWithAI();
   try {
