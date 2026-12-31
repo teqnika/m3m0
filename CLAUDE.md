@@ -34,6 +34,7 @@
 - リンク先のタイトルは `server/titles.js` で取得し、メモとは別の表（`titles`）に置く。本文、バックアップ、競合の判定には影響させない。リンクにする URL の条件は、`m3m0.html` の `INLINE`、`link` と `titles.js` の `links` でそろえる。Docker 版は `server/get.js` で、公開されていないアドレスへの接続を防ぐ。転送先も同じように確かめるので、この確認を通らない `fetch` に替えない。
 - サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。`compose.yaml` の初期設定では、起動した PC の外に公開しない。
 - `wrangler.jsonc` の `name`、`class_name`、`migrations` の既存の行は変えない。変えると、公開済みの Workers 版のメモを読めなくなる。
+- Workers 版は Workers Logs を有効にしている（利用者の決定）。URL、ヘッダ、`console` の出力が Cloudflare に残るため、メモの内容や個人情報を入れない。
 - 変更の通知は Server-Sent Events。WebSocket は、Worker 単位の Cloudflare Access を使うと 403 になるため使わない。
 - 日付はローカル日付の `YYYY-MM-DD` で扱う。`toISOString()` は日付がずれるため、日付を決めるのには使わない。
 - ユーザー名やホスト名の `%` を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない。
