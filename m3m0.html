@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-YLeEXx5KN+PelUIcE7U4ptBgSKpUeC9o86a01bK7G98=' 'sha256-pxr4KB8IuUhhod+RaMqTiev2J9xtJ5LAzg3hSO9bFHk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ClXFuFxmdoxbhB3b/lWXdkOG8r2V+kQdrNSMihGXZi0=' 'sha256-uICag7lqcZolY4GPBnvWaJTDDAGnJnNIgiDXxo8N0OI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>
 /* 配色。描画の前に決めるため、head に置く。値が空（Auto）のときは OS の設定に従う。
    file:// では localStorage がまれに空に見え、書いた値も残らないことがある（Chromium 159 で確認）。
@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP","Hiragino Sans",sans-serif;display:grid;grid-template-columns:clamp(76px,25%,300px) minmax(0,1fr);overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP","Hiragino Sans",sans-serif;display:grid;grid-template-columns:clamp(76px,25%,300px) minmax(0,1fr);padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 ::placeholder{color:var(--sub);opacity:1}
@@ -56,8 +56,9 @@ button:disabled{opacity:.45;cursor:default}
 </head>
 <body>
 <style>
+/* env(safe-area-inset-*) は、iPhone のノッチや下端の線と重なる幅。ほかの端末では 0 */
 /* 日付の一覧。幅の広い画面では左に置き続け、狭い画面では Menu ボタンで重ねて開く（popover）。position から padding までは popover の初期値を打ち消す */
-aside{position:static;width:auto;height:auto;margin:0;border:0;padding:0;background:var(--side);color:#fff;display:flex;flex-direction:column;overflow:hidden}
+aside{position:static;width:auto;height:auto;margin:0;border:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:var(--side);color:#fff;display:flex;flex-direction:column;overflow:hidden}
 .mtop,#open{display:none}
 .mtop button,#open{width:44px;height:44px;border-radius:6px;place-items:center}
 .mtop svg,#open svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
@@ -86,7 +87,7 @@ aside{position:static;width:auto;height:auto;margin:0;border:0;padding:0;backgro
 #jump::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 @media(max-width:640px){
 body{grid-template-columns:minmax(0,1fr)}
-aside{position:fixed;inset:0 auto 0 0;width:min(300px,85vw)}
+aside{position:fixed;inset:0 auto 0 0;width:min(300px,85vw);padding-left:env(safe-area-inset-left)}
 aside:not(:popover-open){display:none}
 aside::backdrop{background:#0008}
 #days{overscroll-behavior:contain}
@@ -103,7 +104,7 @@ aside::backdrop{background:#0008}
 </aside>
 <style>
 main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;overflow:hidden}
-header{background:var(--card);border-bottom:1px solid var(--rule);padding:14px clamp(12px,2.5vw,28px) 12px}
+header{background:var(--card);border-bottom:1px solid var(--rule);padding:calc(14px + env(safe-area-inset-top)) clamp(12px,2.5vw,28px) 12px}
 .top1{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .top1 label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
 #theme{height:32px;padding:0 4px;border:1px solid var(--sub);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
@@ -160,7 +161,7 @@ time b{font-size:17px;font-weight:400;color:var(--teal);margin-right:8px}
 .edit div{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 #empty{max-width:30em;margin:12vh auto 0;text-align:center;color:var(--sub)}
 #empty strong{display:block;font-size:20px;font-weight:500;color:var(--ink)}
-form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(12px,2.5vw,28px) 12px}
+form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(12px,2.5vw,28px) max(12px,env(safe-area-inset-bottom))}
 .box{max-width:860px;display:flex;gap:8px;align-items:flex-end;border:1px solid var(--sub);border-radius:8px;background:var(--card);padding:5px}
 .box:focus-within{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
 #draft{flex:1;border:0;outline:0;background:none;resize:none;height:44px;max-height:34vh;padding:9px 8px;line-height:1.6}
@@ -168,7 +169,7 @@ form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(
 footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;font-size:13px;color:var(--sub)}
 #hint,#usage,#who{margin:0}#who{overflow-wrap:anywhere}
 #about{margin:0 0 0 auto}#about a{color:inherit}#about span,#about a{white-space:nowrap}
-@media(hover:none){#hint{display:none}}
+@media(hover:none){#hint{display:none}#theme{font-size:16px}} /* iPhone は、16px より小さい入力欄を選ぶと画面を拡大する */
 @media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1 0 auto;padding:0 6px}#summary{max-height:26vh}}
 form{position:relative}
 #toast{position:absolute;right:16px;bottom:calc(100% + 10px);background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100% - 32px)}
@@ -192,7 +193,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.4 (d57ef4e)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.17.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -252,7 +253,10 @@ async function put(day,posts){
   bus?.postMessage(1);
 }
 async function save(filename,data){
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.json')?'application/json':'text/markdown'}));
+  const f=new File([data],filename,{type:filename.endsWith('.json')?'application/json':'text/markdown'});
+  // iPhone のホーム画面から開いたときは、ダウンロードすると元の画面に戻れなくなることがあるため、共有メニューから保存する
+  if(navigator.standalone&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]});
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);
   a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 }
 
@@ -268,7 +272,8 @@ const total=()=>Object.values(days).reduce((n,d)=>n+Object.keys(d.posts).length,
 $('backup').onclick=async()=>{
   const day=ymd();
   if(!total())return m3m0.toast('No memos yet');
-  await save(`m3m0-backup-${day}.json`,JSON.stringify({app:'m3m0',version:1,saved:new Date().toISOString(),days},null,1));
+  try{await save(`m3m0-backup-${day}.json`,JSON.stringify({app:'m3m0',version:1,saved:new Date().toISOString(),days},null,1))}
+  catch(e){if(e?.name!=='AbortError')m3m0.toast('Could not save the backup');return} // AbortError: 共有メニューを閉じた
   setStamp(day);m3m0.toast(`Backed up ${num(total(),'memo')}`);
 };
 const int=v=>Number.isSafeInteger(v)&&v>=0,isId=v=>str(v)&&/^[\w-]{1,64}$/.test(v),isUser=v=>str(v)&&v.length<=320;
@@ -341,6 +346,7 @@ const ERROR={
   invalid_argument:'Could not save. The text is too long, or you do not have write access.',
   conflict:'This memo was changed in another tab or device. Check the new version, or save again to overwrite it.',
   offline:'Could not reach the server. Try again. If it keeps failing, copy your text and reload the page.',
+  signed_out:'Your sign-in has expired. If you are editing or replying, copy your text first. Then press Sign in below.',
 };
 const failed=e=>note(ERROR[e?.code]||'Could not save. Reload the page and try again. Your text will be kept.');
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
@@ -503,7 +509,7 @@ function memoMd(p,i){ // i:スレッドの中の順番。0 は親のメモ
 const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map(memoMd)).join('\n');
 async function save(filename,data){
   try{await memos.save(filename,data);toast(`Saved ${filename}`)}
-  catch{toast('Could not save. Use Copy to Clipboard instead.')}
+  catch(e){if(e?.name!=='AbortError')toast('Could not save. Use Copy to Clipboard instead.')}
 }
 // http:// で開いたサーバー版では navigator.clipboard を使えないため、以前からの方法でコピーする
 function copyOld(t){const f=document.activeElement,e=document.createElement('textarea');e.value=t;e.style.position='fixed';document.body.append(e);e.select();let ok=false;try{ok=document.execCommand('copy')}catch{}e.remove();f?.focus();return ok}
@@ -517,7 +523,7 @@ const undoing=(k,posts)=>()=>putAll(k,posts).then(()=>drawPosts(true)).catch(fai
 
 /* AI の要約。サーバー版だけが、AI を使えるとき m3m0.store.ai を true にする。押したときだけメモを送り、結果は投稿するまで保存しない */
 const sums=new Map(); // 日付ごとの {text} か {msg}。text も msg もない間は作成中
-const SUMERR={ai_limit:'The free daily AI limit is used up. It resets at 00:00 UTC.',too_long:'This day has too much text to summarize.',no_memos:'There are no memos to summarize.',offline:'Could not reach the server. Try again, or reload the page.'};
+const SUMERR={ai_limit:'The free daily AI limit is used up. It resets at 00:00 UTC.',too_long:'This day has too much text to summarize.',no_memos:'There are no memos to summarize.',offline:'Could not reach the server. Try again, or reload the page.',signed_out:'Your sign-in has expired. Press Sign in below.'};
 function drawSum(){
   const k=cur(),s=sums.get(k),q=!!$('q').value.trim(),e=$('summary'),b=e.querySelector('.body');
   $('sum').hidden=!m3m0.store?.ai;

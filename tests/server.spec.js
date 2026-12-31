@@ -214,9 +214,57 @@ test('不正な入力と別のサイトからの書き込みを受け付けず�
 test('途中で書き換えられず、通信先が自分自身だけのページを返す', async () => {
   const r = await fetch(url), csp = r.headers.get('content-security-policy');
   expect(csp).toContain("connect-src 'self'");
+  expect(csp).toContain('img-src data:;');
   expect(csp).not.toMatch(/https?:|\*/);
   expect(await r.text()).toContain(`content="${csp.replace("; frame-ancestors 'none'", '')}"`);
   expect(r.headers.get('cache-control')).toBe('no-store, no-transform');
+});
+
+test('iPhone のホーム画面に追加すると全画面で開き、アイコンを画面の中に持つ', async ({ context }) => {
+  const page = await open(context);
+  await expect(page.locator('meta[name=apple-mobile-web-app-capable]')).toHaveAttribute('content', 'yes');
+  await expect(page.locator('meta[name=apple-mobile-web-app-title]')).toHaveAttribute('content', 'm3m0');
+  // 別のファイルにすると、Cloudflare Access の後ろでは iPhone が読めないことがある。CSP で止められないことも確かめる
+  const size = await page.evaluate(async () => {
+    const i = new Image();
+    i.src = document.querySelector('link[rel=apple-touch-icon]').href;
+    await i.decode();
+    return [i.src.slice(0, 22), i.width, i.height];
+  });
+  expect(size).toEqual(['data:image/png;base64,', 180, 180]);
+});
+
+test('サインインの期限が切れたらボタンを表示し、サインインし直しても下書きが残る', async ({ context }) => {
+  const page = await open(context);
+  await post(page, '残るメモ');
+  // Cloudflare Access と同じく、すべての要求をサインイン画面に転送する
+  const login = r => r.fulfill({ status: 302, headers: { location: 'https://login.test/' } });
+  await page.route(`${url}/**`, login);
+  await page.locator('#draft').fill('送れないメモ');
+  await page.locator('#send').click();
+  await expect(page.locator('#note')).toContainText('Your sign-in has expired');
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (signed out) Sign in');
+  await expect(page.locator('#draft')).toHaveValue('送れないメモ');
+  await expect(body(page)).toHaveText(['残るメモ']);
+  await page.unroute(`${url}/**`, login);
+  await page.locator('#usage button').click();
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (connected)');
+  await expect(page.locator('#draft')).toHaveValue('送れないメモ');
+  await page.locator('#send').click();
+  await expect(body(page)).toHaveText(['残るメモ', '送れないメモ']);
+});
+
+test('別のタブでサインインし直すと、再読み込みしなくても元に戻る', async ({ context }) => {
+  const page = await open(context);
+  const login = r => r.fulfill({ status: 302, headers: { location: 'https://login.test/' } });
+  await page.route(`${url}/**`, login);
+  await page.locator('#draft').fill('メモ');
+  await page.locator('#send').click();
+  await expect(page.locator('#usage button')).toHaveText('Sign in');
+  await page.unroute(`${url}/**`, login);
+  await page.locator('#send').click();
+  await expect(body(page)).toHaveText(['メモ']);
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (connected)');
 });
 
 test('1回の上限より大きいバックアップも、分けて送って復元できる', async ({ context }) => {

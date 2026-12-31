@@ -890,3 +890,29 @@ test('AI の要約は、前の版で投稿したものも、画面と書き出�
   await expect(body(page)).toHaveText(['Summary旧', 'Summary新', 'Summary of a book', 'Summary返信']);
   expect((await download(page, '#save')).text).toBe('# 2026-03-10 (Tue)\n\n## Summary\n\n- 旧\n\n## Summary\n\n- 新\n\n## 08:00\n\nSummary of a book\n\n### 08:03 Summary\n\n返信\n');
 });
+
+test('iPhone のホーム画面から開いたときは、共有メニューで保存する', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.standalone = true;
+    navigator.canShare = () => true;
+    navigator.share = async ({ files: [f] }) => {
+      if (window.cancel) throw new DOMException('', 'AbortError');
+      window.shared = [f.name, f.type, await f.text()];
+    };
+  });
+  await page.reload();
+  await post(page, 'メモ');
+  // 共有メニューを閉じたときは、保存したことにしない
+  await page.evaluate(() => { window.cancel = true; });
+  await page.locator('#backup').click();
+  await page.locator('#save').click();
+  await expect(page.locator('#toast')).toBeHidden();
+  await expect(page.locator('#last')).toHaveText('Never');
+  await page.evaluate(() => { window.cancel = false; });
+  await page.locator('#save').click();
+  await expect(page.locator('#toast')).toContainText('Saved 2026-03-10.md');
+  expect(await page.evaluate(() => window.shared)).toEqual(['2026-03-10.md', 'text/markdown', expect.stringContaining('メモ')]);
+  await page.locator('#backup').click();
+  await expect(page.locator('#last')).toHaveText('2026-03-10');
+  expect((await page.evaluate(() => window.shared)).slice(0, 2)).toEqual(['m3m0-backup-2026-03-10.json', 'application/json']);
+});

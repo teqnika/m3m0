@@ -1,14 +1,28 @@
 /* サーバー版の保存先。page.js が m3m0.html の保存層の前に差し込む。単体版には入らない */
 {
 const $=i=>document.getElementById(i),ver=p=>p.e||p.t;
-let user,titles={},cache=null,rev=-1,skip=false,changed=()=>{},es=null,retry;
-const status=ok=>$('usage').textContent=`Storage: Server (${ok?'connected':'offline'})`;
+let user,titles={},cache=null,rev=-1,skip=false,out=false,changed=()=>{},es=null,retry;
+function status(ok){
+  if(ok)out=false;
+  $('usage').textContent=`Storage: Server (${ok?'connected':out?'signed out':'offline'})`;
+  if(!out)return;
+  // ホーム画面から開いたときは、ブラウザの再読み込みのボタンがない
+  const b=document.createElement('button');b.type='button';b.className='link';b.textContent='Sign in';b.onclick=()=>location.reload();
+  $('usage').append(' ',b);
+}
+// Cloudflare のサインインの期限が切れると、サインイン画面に転送される。追わずに、サインインのボタンを表示する
+function expired(r){
+  if(r.type!=='opaqueredirect')return false;
+  out=true;clearTimeout(retry);es?.close();es=null;status(false);
+  return true;
+}
 async function call(path,data){
   let r;
-  // manual: Cloudflare のサインインの期限が切れると、サインイン画面に転送される。追わずに、つながらないときと同じ扱いにする
   try{r=await fetch(path,{redirect:'manual',...(data&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,user})})})}catch{throw{code:'offline'}}
+  if(expired(r))throw{code:'signed_out'};
   let j;try{j=await r.json()}catch{throw{code:'offline'}}
   if(j?.code==='user_changed')changed(); // 別のタブで、別のユーザーとしてサインインし直した。そのユーザーのメモを読み直す
+  if(out){status(true);listen()} // 別のタブでサインインし直した
   if(!r.ok)throw{code:typeof j?.code==='string'?j.code:'offline'};
   return j;
 }
@@ -59,7 +73,7 @@ function listen(){
   if(es&&es.readyState!==EventSource.CLOSED)return;
   es=new EventSource('/api/events');
   es.onmessage=e=>{status(true);if(+e.data!==rev)changed()};
-  es.onerror=()=>{status(false);if(es?.readyState===EventSource.CLOSED)retry=setTimeout(listen,10000)};
+  es.onerror=()=>{status(false);fetch('/',{redirect:'manual'}).then(r=>{if(!expired(r))r.body?.cancel()}).catch(()=>{});if(es?.readyState===EventSource.CLOSED)retry=setTimeout(listen,10000)};
 }
 document.addEventListener('visibilitychange',listen);
 $('usage').textContent='Storage: Server (connecting…)';
