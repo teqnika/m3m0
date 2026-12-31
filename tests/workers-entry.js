@@ -10,4 +10,10 @@ const AI = {
   },
 };
 export class Memos extends Base { constructor(ctx, env) { super(ctx, { ...env, AI }); } }
-export default worker;
+// Cloudflare Access の代わり。クッキー test-user のメールアドレスでサインインしていることにする。なければ、そのまま渡す
+export default {
+  fetch(req, env, ctx) {
+    const user = req.headers.get('cookie')?.match(/test-user=([^;]*)/)?.[1];
+    return worker.fetch(req, env, user === undefined ? ctx : { access: { getIdentity: async () => ({ email: decodeURIComponent(user) || undefined }) } });
+  },
+};

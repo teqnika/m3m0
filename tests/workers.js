@@ -16,7 +16,7 @@ async function freePort() {
 (async () => {
   const port = Number(process.env.PORT) || await freePort(), url = `http://127.0.0.1:${port}`;
   const dir = dirname(process.env.M3M0_WORKER);
-  const dev = spawn(join(__dirname, 'node_modules', '.bin', 'wrangler'), ['dev', '--config', join(dir, 'wrangler.json'), '--no-bundle',
+  const dev = spawn(join(__dirname, 'node_modules', '.bin', 'wrangler'), ['dev', '--config', join(dir, process.env.M3M0_TEST_ACCESS ? 'wrangler-access.json' : 'wrangler.json'), '--no-bundle',
     '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', process.env.M3M0_DATA, '--show-interactive-dev-session=false', '--log-level', 'warn'],
   { cwd: dir, stdio: ['ignore', 2, 2], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
   let stopping = false;
