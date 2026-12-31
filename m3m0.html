@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-WzqSkFwwQgCtzkw+rT+2OVB06H3mU+rIrJMtI/GeRqM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-Ky7eB8Ytwdj/4JDX1UUYDeljZNhgDMOMV644Bo+iGU4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -69,6 +69,14 @@ aside{position:static;width:auto;height:auto;margin:0;border:0;padding:0;backgro
 #days b{font-size:30px;font-weight:400;line-height:1;text-align:right}
 #days span{font-size:14px;line-height:1.4}
 #days i{display:block;font-style:normal;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tags{border-top:1px solid #ffffff33}
+#tags summary{padding:10px 16px;font-size:14px;font-weight:500;color:#bfe0e1;cursor:pointer}
+#tags div{display:flex;flex-wrap:wrap;gap:6px;max-height:26vh;overflow-y:auto;padding:3px 12px 12px;overscroll-behavior:contain}
+#tags button{display:flex;gap:6px;align-items:center;max-width:100%;min-height:36px;padding:0 10px;border:1px solid #ffffff66;border-radius:18px;font-size:14px;color:#fff}
+#tags button:hover{background:#ffffff1a}
+#tags button[aria-pressed=true]{background:light-dark(#fff,var(--card));color:light-dark(#0b4a4f,var(--teal));font-weight:700;text-decoration:underline;text-underline-offset:3px}
+#tags span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tags small{font-size:13px}
 .tools{display:flex;flex-wrap:wrap;border-top:1px solid #ffffff33}
 .tools>*{flex:1 1 110px;position:relative;min-height:48px;display:grid;place-items:center;font-size:14px;color:#fff;overflow:hidden;white-space:nowrap}
 .tools>*:hover{background:#ffffff1a}
@@ -90,6 +98,7 @@ aside::backdrop{background:#0008}
 <aside id="menu" aria-label="Dates" popover>
 <div class="mtop">Dates<button popovertarget="menu" popovertargetaction="hide" aria-label="Close menu" title="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <nav id="days"></nav>
+<details id="tags" open hidden><summary>Tags</summary><div role="group" aria-label="Filter by tag"></div></details>
 <div class="tools"><label>Open date<input type="date" id="jump" aria-label="Open date"></label><button id="all">All .md</button><button id="backup">Backup</button><label>Restore<input type="file" id="restore" accept=".json,application/json" aria-label="Restore from backup"></label></div>
 </aside>
 <style>
@@ -137,6 +146,7 @@ time b{font-size:17px;font-weight:400;color:var(--teal);margin-right:8px}
 .body label{display:flex;gap:10px;padding:5px 0;cursor:pointer}.body input{width:20px;height:20px;margin:3px 0 0;flex:none;accent-color:var(--teal)}
 .body input:checked+span{color:var(--sub);text-decoration:line-through}
 .body a{color:var(--teal)}.body small{font-size:13px;color:var(--sub)}
+.tag{display:inline-block;max-width:100%;padding:0 2px;text-align:left;color:var(--teal);font-weight:500;overflow-wrap:anywhere}.tag:hover{text-decoration:underline;text-underline-offset:4px}
 .body pre{margin:6px 0;padding:10px 12px;background:var(--bg);border-radius:6px;overflow-x:auto;font-size:14px;line-height:1.5}
 .body code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}.body :not(pre)>code{background:var(--bg);padding:2px 5px;border-radius:4px}
 .edit textarea{width:100%;min-height:96px;max-height:45vh;resize:vertical;border:1px solid var(--teal);border-radius:6px;background:var(--bg);padding:10px 12px}
@@ -175,7 +185,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.13.0 (cf5015d)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.14.0 (cd5f7b9)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -318,8 +328,9 @@ function link(u){
   const t=titleOf(u);
   return `<a href="${esc(u)}" title="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t||short(u))}</a>`+(t?` <small>${esc(new URL(u).host)}</small>`:'');
 }
-const INLINE=/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+/g;
-const inline=s=>{let o='',i=0;for(const m of s.matchAll(INLINE)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
+// 最後の選択肢はタグ（#仕事）。数字だけ（#12）と、語の途中の # はタグにしない。すぐ後に URL が続いても、URL は今までどおりリンクにする。\uff08 からは、全角の始め括弧「（」「「」「『」、句読点、全角の「＃」
+const INLINE=/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+|(?<![^\s(,\uff08\u300c\u300e\u3001\u3002])[#\uff03]((?=[\p{N}_-]*(?!https:\/\/)\p{L})(?:(?!https:\/\/)[\p{L}\p{M}\p{N}_-])+)/gu;
+const inline=s=>{let o='',i=0;for(const m of s.matchAll(INLINE)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:m[3]?`<button type="button" class="tag" data-tag="${esc(m[3])}">${esc(m[0])}</button>`:link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
 const TASK=/^(\s*[-*] \[)([ xX])(\] )(.*)$/;
 function body(x){
   let o='',code=null;
@@ -334,6 +345,29 @@ function body(x){
     else o+=`<p>${inline(l)}</p>`;
   });
   return code?o+`<pre><code>${esc(code.join('\n'))}</code></pre>`:o;
+}
+/* タグ。本文の「#タグ」から毎回作り、別には保存しない。大文字と小文字、全角と半角は区別しない */
+let tags=new Map(); // すべてのメモのタグ。key → {name:表示名, n:メモの数}
+const tagKey=t=>t.normalize('NFKC').toLowerCase();
+const tagsIn=x=>{let code=false;return x.split('\n').flatMap(l=>{if(/^```/.test(l)){code=!code;return[]}return code?[]:[...l.matchAll(INLINE)].flatMap(m=>m[3]||[])})};
+const threadTags=p=>new Map([p,...p.re].flatMap(c=>tagsIn(c.x)).map(t=>[tagKey(t),t])); // 返信のタグも、メモのタグとして扱う
+function countTags(){
+  tags=new Map();
+  for(const k of keys())for(const p of threads(k))for(const[key,name]of threadTags(p))tags.set(key,{name,n:(tags.get(key)?.n||0)+1}); // 表示名は最後に書いたもの
+}
+// 検索欄の語のうち、今あるタグと一致するものはタグで、残りは文字で絞り込む
+function query(){
+  const q=$('q').value.trim(),on=new Set(),rest=[];
+  for(const w of q.split(/\s+/)){const k=/^[#\uff03]./.test(w)&&tagKey(w.slice(1));if(k&&tags.has(k))on.add(k);else rest.push(w)}
+  return{q,on,text:(on.size?rest.join(' '):q).toLowerCase()};
+}
+function drawTags(on){
+  const box=$('tags').querySelector('div'),f=box.contains(document.activeElement)&&document.activeElement.dataset.tag;
+  const o=[...tags].sort(([a,x],[b,y])=>y.n-x.n||a.localeCompare(b,'ja')).map(([k,{name,n}])=>`<button data-tag="${esc(name)}" aria-pressed="${on.has(k)}" aria-label="#${esc(name)}, ${num(n,'memo')}"><span lang="ja">#${esc(name)}</span><small>${n}</small></button>`).join('');
+  $('tags').hidden=!tags.size;
+  if(box.dataset.h===o)return;
+  const top=box.scrollTop;box.innerHTML=o;box.dataset.h=o;box.scrollTop=top;
+  if(f)[...box.children].find(b=>b.dataset.tag===f)?.focus();
 }
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const ACT=[['edit','Edit','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','Copy','M9 9h11v11H9zM5 15H4V4h11v1'],['next','Copy to next day','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6M13 13l2 2-2 2'],['del','Delete','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
@@ -351,8 +385,8 @@ function card(p){
 }
 let seen='';
 function drawPosts(force){ // force:手元の操作による再描画。それ以外は入力中のカードを作り直さない
-  const q=$('q').value.trim().toLowerCase(),k=cur(),log=$('log'),box=$('posts');
-  const hits=q?keys().reverse().flatMap(d=>{const h=threads(d).filter(p=>[p,...p.re].some(c=>c.x.toLowerCase().includes(q)));return h.length?[{head:d},...h]:[]}):threads(k);
+  const{q,on,text}=query(),k=cur(),log=$('log'),box=$('posts');
+  const hits=q?keys().reverse().flatMap(d=>{const h=threads(d).filter(p=>{const t=on.size&&threadTags(p);return[...on].every(k=>t.has(k))&&[p,...p.re].some(c=>c.x.toLowerCase().includes(text))});return h.length?[{head:d},...h]:[]}):threads(k);
   const old=new Map([...box.children].map(e=>[e.dataset.id,e]));
   const view=q?'q:'+q:k,stick=view!==seen||log.scrollHeight-log.scrollTop-log.clientHeight<80;
   hits.forEach((p,i)=>{
@@ -366,6 +400,7 @@ function drawPosts(force){ // force:手元の操作による再描画。それ�
   });
   old.forEach(e=>e.remove());
   const n=hits.filter(p=>!p.head).length;
+  drawTags(on);
   $('title').textContent=q?'Search results':md(k);
   $('count').textContent=!loaded?'':q?num(n,'memo'):[k===today?'Today':k.slice(0,4),n?num(n,'memo'):''].filter(Boolean).join(' · ');
   $('empty').hidden=n>0;
@@ -387,7 +422,7 @@ function drawDays(){
   const n=$('days'),f=n.contains(document.activeElement)&&document.activeElement.dataset.day;
   if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
 }
-const draw=()=>{drawDays();drawPosts()};
+const draw=()=>{countTags();drawDays();drawPosts()};
 function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;$('q').value='';draw();$('days').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})}
 const shift=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return ymd(new Date(y,m-1,d+n))};
 const step=n=>open(shift(cur(),n));
@@ -507,6 +542,11 @@ matchMedia('(max-width:640px)').addEventListener('change',shut);
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('now').onclick=()=>open(today);
 $('jump').onchange=e=>{if(e.target.value)open(e.target.value);e.target.value=''};
 $('q').oninput=()=>{edit=reply=null;drawPosts()};
+// メモの中のタグと、一覧のタグ。一覧で選択中のタグをもう一度押すと、絞り込みをやめて元の日に戻る
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-tag]');if(!b)return;
+  $('q').value=b.ariaPressed==='true'?'':'#'+b.dataset.tag;$('q').oninput();
+});
 $('copy').onclick=()=>clip(toMd(cur()));
 $('save').onclick=()=>save(`${cur()}.md`,toMd(cur()));
 $('all').onclick=()=>save(`m3m0-all-${today}.md`,keys().map(toMd).join('\n---\n\n'));
