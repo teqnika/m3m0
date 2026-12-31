@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-OurX5D9msMOOXV9WZZ+82ET0IOgWBrGyRZHILQ22j60=' 'sha256-4fhQK1YaqZUqZLDeFE6G2RHMS0dZCIitY2yRG7mDENM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-OurX5D9msMOOXV9WZZ+82ET0IOgWBrGyRZHILQ22j60=' 'sha256-y70UfA66Tos9o0JpOlO6oajUG1JUoZWBheaQhegqUNg='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,6 +173,13 @@ footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;f
 form{position:relative}
 #toast{position:absolute;right:16px;bottom:calc(100% + 10px);background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100% - 32px)}
 #toast button{height:40px;padding:0 10px;font-weight:700;text-decoration:underline;white-space:nowrap}
+#ask{width:min(420px,calc(100vw - 32px));padding:18px 20px 16px;border:1px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink)}
+#ask::backdrop{background:#0008}
+#ask h2{margin:0;font-size:18px;font-weight:700;line-height:1.4}
+#ask p{margin:8px 0 0;font-size:14px;overflow-wrap:anywhere}
+#ask .what{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-left:12px;border-left:2px solid var(--rule);color:var(--sub)}
+#ask div{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#ask .red{border-color:var(--red);background:var(--red);color:var(--on)}
 </style>
 <main>
 <header>
@@ -185,10 +192,11 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.15.0 (4cc3c2c)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.0 (2a2f3cb)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
+<dialog id="ask" aria-labelledby="asktitle" aria-describedby="asktext askmore"><h2 id="asktitle"></h2><p id="asktext" class="what" lang="ja"></p><p id="askmore"></p><div><button type="button" class="btn" value="" autofocus>Cancel</button><button type="button" class="btn red" value="yes">Delete</button></div></dialog>
 <script>
 /* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する。
    サーバー版（server/）では、server.js がこの前に差し込む script が m3m0.store を用意し、保存先をサーバーに替える */
@@ -562,8 +570,31 @@ $('posts').onchange=e=>{
 };
 $('posts').onclick=e=>{const d=e.target.closest('[data-day]');if(d)return open(d.dataset.day);const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b)};
 const find=el=>{const a=el.closest('[data-id][data-k]');return a&&list(a.dataset.k).find(p=>p.id===a.dataset.id)};
+/* 削除の確認。Cancel か Esc でやめる */
+const family=p=>[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)]; // メモと、一緒に消える返信
+$('ask').onclick=e=>{const b=e.target.closest('button');if(b)$('ask').close(b.value)};
+function ask(all,changed){
+  const d=$('ask'),n=all.length-1;
+  $('asktitle').textContent=all[0].r?'Delete this reply?':n?`Delete this memo and ${num(n,'reply','replies')}?`:'Delete this memo?';
+  $('asktext').textContent=all[0].x.trim().slice(0,300);
+  $('askmore').textContent=changed?'This was changed in another tab or device. Check it again before you delete it.':'';$('askmore').hidden=!changed;
+  return new Promise(done=>{d.returnValue='';d.onclose=()=>{if(!d.open)done(d.returnValue==='yes')};d.showModal()}); // close は遅れて届くため、前の確認の分は無視する
+}
+// 削除してよければ、最新のメモを返す。確認中に別のタブや端末で変わったときは、見ていない内容を消さないよう、もう一度確認する
+async function confirmDel(p){
+  const sig=all=>JSON.stringify(all.map(strip)),now=()=>{const c=list(p.k).find(c=>c.id===p.id);return c&&family(c)};
+  for(let all=family(p),changed=false;all;changed=true){
+    if(!await ask(all,changed)){
+      if(document.activeElement===document.body)[...$('posts').querySelectorAll('[data-id][data-k]')].find(e=>e.dataset.id===p.id)?.querySelector('[data-a=del]')?.focus(); // 確認中に描き直されたとき
+      return null;
+    }
+    const next=now();if(next&&sig(next)===sig(all))return next[0];
+    all=next;
+  }
+  return null; // 確認中に、別のタブや端末で削除された
+}
 async function act(a,el){
-  const p=find(el);if(!p)return;
+  let p=find(el);if(!p)return;
   if(a==='copy')clip(p.x);
   const focus=i=>{const t=$(i);t.style.height=Math.min(t.scrollHeight+4,innerHeight*.45)+'px';t.focus();t.setSelectionRange(t.value.length,t.value.length);t.parentNode.scrollIntoView({block:'nearest'})};
   if(a==='edit'){edit={id:p.id,x:p.x,v:p.e||p.t};drawPosts(true);focus('editbox')}
@@ -571,7 +602,7 @@ async function act(a,el){
   if(a==='reply'){reply=p.id;drawPosts(true);focus('replybox')}
   if(a==='rcancel'){delete rd[p.id];reply=null;drawPosts(true)}
   if(a==='fold'){shown.has(p.id)?shown.delete(p.id):shown.add(p.id);drawPosts(true)}
-  if(busy)return;busy=true;
+  if(busy||a==='del'&&!(p=await confirmDel(p))||busy)return;busy=true; // 確認を待つ間は busy にしない。別のタブでの削除を rescue() が扱えるようにするため
   try{
     if(a==='ok'&&edit.v&&edit.v!==(p.e||p.t)){edit.v=p.e||p.t;note(CONFLICT)} // 編集中に、別のタブや端末で変わった
     else if(a==='ok'){const x=edit.x.trimEnd();if(x.trim()&&(x===p.x||await change(p,x))){edit=null;note('');drawPosts(true)}else if($('note').textContent===CONFLICT)edit.v=0} // 確認を求めたので、次の保存は通す
@@ -580,7 +611,7 @@ async function act(a,el){
       if(x.trim()){const n=new Date();await put(p.k,newId(n),{t:n.getTime(),h:hm(n),d:ymd(n),x,r:p.id});delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true)}
     }
     if(a==='next'){ // 押したメモを、返信ごと翌日にコピーする。返信のボタンでは、その返信だけを通常のメモにする。元のメモは変えない
-      const n=new Date(),k=shift(p.k,1),all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],ids=all.map((c,i)=>newId(new Date(+n+i)));
+      const n=new Date(),k=shift(p.k,1),all=family(p),ids=all.map((c,i)=>newId(new Date(+n+i)));
       const to=f=>Object.fromEntries(all.map((c,i)=>[ids[i],f(c,i)])); // 時刻を 1 ミリ秒ずつずらし、返信の順番を保つ
       if(isDay(k)){
         await putAll(k,to((c,i)=>({t:+n+i,h:hm(n),d:ymd(n),x:c.x,...(i&&{r:ids[0]})})));note('');
@@ -588,7 +619,7 @@ async function act(a,el){
       }
     }
     if(a==='del'){ // 親を消すときは返信も一緒に消し、「Undo」でまとめて戻す
-      const all=[p,...list(p.k).filter(c=>!p.r&&c.r===p.id)],to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
+      const all=family(p),to=f=>Object.fromEntries(all.map(c=>[c.id,f(c)]));
       await putAll(p.k,to(()=>null));if(all.some(c=>c.id===edit?.id))edit=null;if(reply===p.id)reply=null;drawPosts(true);
       toast(all.length>1?`Deleted memo and ${num(all.length-1,'reply','replies')}`:p.r?'Reply deleted':'Memo deleted',()=>putAll(p.k,to(strip)).then(()=>drawPosts(true)).catch(e=>note(why(e))));
     }
