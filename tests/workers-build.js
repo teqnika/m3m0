@@ -29,6 +29,8 @@ ${readFileSync(file, 'utf8')}`);
   delete config.build;
   delete config.ai; // サインインが要るため。workers-entry.js の代わりのものを使う
   writeFileSync(join(out, 'wrangler.json'), JSON.stringify({ ...config, main: 'workers-entry.js' }));
+  // wrangler の機能で、Cloudflare Access にサインインした状態を再現する設定
+  writeFileSync(join(out, 'wrangler-access.json'), JSON.stringify({ ...config, main: 'workers-entry.js', access: { dev: { aud: 'test', identity: { email: 'Dev@example.com' } } } }));
   process.env.M3M0_WORKER = join(out, 'workers-entry.js');
   return () => rmSync(out, { recursive: true });
 };

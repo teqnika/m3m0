@@ -1,5 +1,5 @@
 // m3m0 の Cloudflare Workers 版。メモは Durable Object の SQLite に保存する。
-// 認証はない。アクセスできる人は Cloudflare Access で制限する。
+// 認証は Cloudflare Access に任せる。サインインした人のメールアドレスごとに、メモを別の Durable Object に分ける。
 import { DurableObject } from 'cloudflare:workers';
 import memos from '../server/memos.js';
 import titles from '../server/titles.js';
@@ -8,12 +8,23 @@ import summary from '../server/summary.js';
 
 const { SCHEMA, createStore, fail, isObject } = memos;
 const encoder = new TextEncoder();
+const USER = 'm3m0-user'; // Worker から Durable Object に、サインイン中のユーザーを伝えるヘッダ
 const LIMIT = 16 * 2 ** 20; // 1回の送信の上限。メモリの上限（128 MB）に収める。画面は大きな復元を分けて送る
 const HEAD = {
   // no-transform: Cloudflare の機能に HTML を書き換えさせない（書き換えると CSP のハッシュと合わなくなる）
   'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
 };
 const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { ...HEAD, 'Content-Type': 'application/json' } });
+
+async function failed(req, e) {
+  // 読まずに断った送信は、読み捨ててから返事をする。残したまま返すと、中継する側がエラーを記録する
+  if (req.body && !req.bodyUsed) await req.body.pipeTo(new WritableStream()).catch(() => {});
+  if (e.status) return json(e.status, { code: e.code });
+  console.error('m3m0:', e);
+  if (/SQLITE_FULL/.test(e.message)) return json(507, { code: 'quota_exceeded' });
+  if (/SQLITE_TOOBIG/.test(e.message)) return json(413, { code: 'invalid_argument' }); // 1件が大きすぎる
+  return json(500, { code: 'unavailable' });
+}
 
 async function read(req) {
   // 別のサイトのページからの書き込みを防ぐ。JSON の送信は事前確認が必要になり、許可を返さないため届かない
@@ -41,6 +52,8 @@ export class Memos extends DurableObject {
     super(ctx, env);
     const { sql } = ctx.storage;
     sql.exec(SCHEMA);
+    sql.exec('CREATE TABLE IF NOT EXISTS owner(email TEXT NOT NULL) STRICT');
+    this.sql = sql;
     this.store = createStore({
       rows: (q, ...values) => sql.exec(q, ...values).toArray(),
       transaction: f => ctx.storage.transactionSync(f),
@@ -49,28 +62,37 @@ export class Memos extends DurableObject {
     this.ai = env.AI;
   }
 
+  // ユーザーごとに分ける前からあるメモの持ち主。決まるまでは ''。email を渡すと、まだ決まっていないときだけその人に決める
+  owner(email) {
+    const now = this.sql.exec('SELECT email FROM owner').toArray()[0]?.email;
+    if (now || !email) return now ?? '';
+    this.sql.exec('INSERT INTO owner VALUES(?)', email);
+    return email;
+  }
+
   async fetch(req) {
+    const user = decodeURIComponent(req.headers.get(USER) || '');
+    // 画面が表示しているユーザーと、サインイン中のユーザーが違うときは、別の人のメモに書き込まないように断る
+    const take = async () => {
+      const v = await read(req);
+      if (v.user !== undefined && v.user !== user) throw fail(409, 'user_changed');
+      return v;
+    };
     try {
       switch (`${req.method} ${new URL(req.url).pathname}`) {
-        case 'GET /api/posts': return json(200, { ...this.store.all(), ai: !!this.ai }); // ai: 要約を使えるか
+        case 'GET /api/posts': return json(200, { ...this.store.all(), user, ai: !!this.ai }); // ai: 要約を使えるか
         case 'POST /api/posts': {
-          const v = await read(req), result = this.store.put(v);
+          const v = await take(), result = this.store.put(v, user);
           this.ctx.waitUntil(titles.addTitles(this.store, Object.keys(v.posts), get).catch(e => console.error('m3m0:', e)));
           return json(200, result);
         }
-        case 'POST /api/restore': return json(200, this.store.merge(await read(req)));
-        case 'POST /api/summary': return json(200, await summary.summarize(this.ai, this.store.day((await read(req)).day)));
+        case 'POST /api/restore': return json(200, this.store.merge(await take()));
+        case 'POST /api/summary': return json(200, await summary.summarize(this.ai, this.store.day((await take()).day)));
         case 'GET /api/events': return this.events();
       }
       throw fail(404, 'not_found');
     } catch (e) {
-      // 読まずに断った送信は、読み捨ててから返事をする。残したまま返すと、中継する側がエラーを記録する
-      if (req.body && !req.bodyUsed) await req.body.pipeTo(new WritableStream()).catch(() => {});
-      if (e.status) return json(e.status, { code: e.code });
-      console.error('m3m0:', e);
-      if (/SQLITE_FULL/.test(e.message)) return json(507, { code: 'quota_exceeded' });
-      if (/SQLITE_TOOBIG/.test(e.message)) return json(413, { code: 'invalid_argument' }); // 1件が大きすぎる
-      return json(500, { code: 'unavailable' });
+      return failed(req, e);
     }
   }
 
@@ -100,10 +122,26 @@ export class Memos extends DurableObject {
   }
 }
 
+let owner = ''; // 前からあるメモの持ち主。一度決まると変わらないため、覚えておく
+async function api(req, env, access) {
+  const at = name => env.MEMOS.get(env.MEMOS.idFromName(name)), old = at('memos'); // この名前を変えると、前からあるメモを読めなくなる
+  let user = '';
+  if (access) {
+    user = String((await access.getIdentity())?.email ?? '').trim().toLowerCase();
+    if (!user) throw fail(403, 'no_user'); // サービストークンなど、人を特定できないとき
+  }
+  owner ||= await old.owner(user);
+  // Access を通っていないとき。持ち主が決まった後は、その人のメモを見せない
+  if (!user && owner) throw fail(403, 'no_user');
+  const headers = new Headers(req.headers);
+  headers.set(USER, encodeURIComponent(user)); // 送られてきた同じ名前のヘッダは使わない
+  return (user === owner ? old : at(`user:${user}`)).fetch(new Request(req, { headers }));
+}
+
 export default {
-  fetch(req, env) {
+  async fetch(req, env, ctx) {
     const { pathname } = new URL(req.url);
-    if (pathname.startsWith('/api/')) return env.MEMOS.get(env.MEMOS.idFromName('memos')).fetch(req);
+    if (pathname.startsWith('/api/')) return api(req, env, ctx.access).catch(e => failed(req, e));
     if (req.method === 'GET' && pathname === '/') {
       return new Response(page.html, { headers: { ...HEAD, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.csp } });
     }

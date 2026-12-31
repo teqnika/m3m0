@@ -32,8 +32,9 @@
 - 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
 - AI の要約は `server/summary.js` にまとめ、サーバー版だけで使う（利用者の決定）。Workers 版は `AI` バインディング、Docker 版は REST API で呼ぶ。メモの内容はログに出さない。テストでは本物の Workers AI を呼ばない（`tests/workers-entry.js`）。
 - リンク先のタイトルは `server/titles.js` で取得し、メモとは別の表（`titles`）に置く。本文、バックアップ、競合の判定には影響させない。リンクにする URL の条件は、`m3m0.html` の `INLINE`、`link` と `titles.js` の `links` でそろえる。Docker 版は `server/get.js` で、公開されていないアドレスへの接続を防ぐ。転送先も同じように確かめるので、この確認を通らない `fetch` に替えない。
-- サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。`compose.yaml` の初期設定では、起動した PC の外に公開しない。
+- サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。Workers 版は、Access が渡すメールアドレス（`ctx.access`）ごとに Durable Object を分ける（利用者の決定）。前からあるメモは名前が `memos` の Durable Object にあり、最初にサインインした人が持ち主になる（利用者の決定）。この名前と `user:メールアドレス` の形を変えると、公開済みのメモを読めなくなる。`compose.yaml` の初期設定では、起動した PC の外に公開しない。
 - `wrangler.jsonc` の `name`、`class_name`、`migrations` の既存の行は変えない。変えると、公開済みの Workers 版のメモを読めなくなる。
+- 投稿者は、メモの `u` にメールアドレスで記録する。サーバーが付け、編集しても変えない。
 - 変更の通知は Server-Sent Events。WebSocket は、Worker 単位の Cloudflare Access を使うと 403 になるため使わない。
 - 日付はローカル日付の `YYYY-MM-DD` で扱う。`toISOString()` は日付がずれるため、日付を決めるのには使わない。
 - ユーザー名やホスト名の `%` を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない。

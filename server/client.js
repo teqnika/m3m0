@@ -1,13 +1,14 @@
 /* サーバー版の保存先。page.js が m3m0.html の保存層の前に差し込む。単体版には入らない */
 {
 const $=i=>document.getElementById(i),ver=p=>p.e||p.t;
-let titles={},cache=null,rev=-1,skip=false,changed=()=>{},es=null,retry;
+let user,titles={},cache=null,rev=-1,skip=false,changed=()=>{},es=null,retry;
 const status=ok=>$('usage').textContent=`Storage: Server (${ok?'connected':'offline'})`;
 async function call(path,data){
   let r;
   // manual: Cloudflare のサインインの期限が切れると、サインイン画面に転送される。追わずに、つながらないときと同じ扱いにする
-  try{r=await fetch(path,{redirect:'manual',...(data&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})})}catch{throw{code:'offline'}}
+  try{r=await fetch(path,{redirect:'manual',...(data&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,user})})})}catch{throw{code:'offline'}}
   let j;try{j=await r.json()}catch{throw{code:'offline'}}
+  if(j?.code==='user_changed')changed(); // 別のタブで、別のユーザーとしてサインインし直した。そのユーザーのメモを読み直す
   if(!r.ok)throw{code:typeof j?.code==='string'?j.code:'offline'};
   return j;
 }
@@ -17,6 +18,13 @@ async function all(){
   try{
     const j=await call('/api/posts');
     m3m0.store.ai=!!j.ai;
+    const u=typeof j.user==='string'?j.user:'';
+    if(u!==user){
+      const first=user===undefined;
+      m3m0.store.user=user=u;cache=null;rev=-1;
+      $('who').textContent=u&&`Signed in as ${u}`;$('who').hidden=!u;
+      if(!first){es?.close();es=null;listen()} // 通知も、今のユーザーのものに切り替える
+    }
     if(j.rev>=rev){rev=j.rev;titles=j.titles;cache=new Map(j.posts.map(p=>[p.id,p]))} // 待つ間に保存した分を、古い結果で消さない
   }catch(e){if(!cache)throw e} // 一度読めていれば、つながらない間も手元の内容を表示する
   return list();
@@ -25,7 +33,11 @@ async function put(day,posts){
   const base={};for(const id of Object.keys(posts)){const p=cache?.get(id);if(p)base[id]=ver(p)}
   let j;
   try{j=await call('/api/posts',{day,posts,base})}catch(e){if(e.code==='conflict')changed();throw e}
-  for(const[id,p]of Object.entries(posts))p?cache.set(id,{...p,id,day}):cache.delete(id);
+  for(const[id,p]of Object.entries(posts)){
+    if(!p){cache.delete(id);continue}
+    const{u:_,...o}=p,old=cache.get(id),u=old?old.u:p.u||user; // 投稿者。サーバーが記録するものと同じ
+    cache.set(id,{...o,...(u&&{u}),id,day});
+  }
   if(j.rev===rev+1){rev=j.rev;skip=true} // 番号が飛んでいたら、ほかの端末の変更もあるので読み直す
 }
 // 復元。サーバーが1回に受け取れる量に限りがあるため、大きいときは分けて送る。途中で失敗しても、もう一度復元すれば続きから入る
