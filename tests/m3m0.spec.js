@@ -278,7 +278,14 @@ test('削除の前に確認し、Cancel か Esc でやめると消えない', as
   await expect(cards(page)).toHaveCount(1);
   await page.reload();
   await expect(body(page)).toHaveText(['<b>大事な</b>メモ']);
-  await del.click();
+  // やめた直後、close イベントが届く前にもう一度押しても、次の確認が効く
+  await page.evaluate(() => {
+    const del = document.querySelector('[data-a=del]');
+    del.click();
+    document.querySelector('#ask button').click();
+    del.click();
+  });
+  await expect(ask).toBeVisible();
   await confirm(page);
   await expect(cards(page)).toHaveCount(0);
   await expect(page.locator('#toast span')).toHaveText('Memo deleted');

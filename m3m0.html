@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-aNgqRyeQdqbTXpAiCaUGx4t7FxM2o1ZXLHd/cMaF+wY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-ccO/G+D9V6wZtCsX2lpvWTGiwLIExMKmJYrl8/eLvWI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -192,7 +192,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.15.0 (aa9cedb)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.15.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -575,7 +575,7 @@ function ask(all,changed){
   $('asktitle').textContent=all[0].r?'Delete this reply?':n?`Delete this memo and ${num(n,'reply','replies')}?`:'Delete this memo?';
   $('asktext').textContent=all[0].x.trim().slice(0,300);
   $('askmore').textContent=changed?'This was changed in another tab or device. Check it again before you delete it.':'';$('askmore').hidden=!changed;
-  return new Promise(done=>{d.returnValue='';d.onclose=()=>done(d.returnValue==='yes');d.showModal()});
+  return new Promise(done=>{d.returnValue='';d.onclose=()=>{if(!d.open)done(d.returnValue==='yes')};d.showModal()}); // close は遅れて届くため、前の確認の分は無視する
 }
 // 削除してよければ、最新のメモを返す。確認中に別のタブや端末で変わったときは、見ていない内容を消さないよう、もう一度確認する
 async function confirmDel(p){
