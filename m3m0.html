@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-5AohqMVL9+MJxOs2yyugFHn73CYiS+0hrP7Ij5T+SSM='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-P6BHqs4yzQ+OY9Omd34JRBnO/U6zFfF/cUbEcPpxOz0='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -173,8 +173,9 @@ body.drop .box{outline:3px dashed var(--teal);outline-offset:2px}
 #view p{flex:1;margin:0;padding-left:8px;font-size:14px}#view .link{color:#fff;padding:0 12px}
 #view .turn{flex:none;width:44px;height:44px;border-radius:6px;display:grid;place-items:center}
 #view .turn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#view .area{position:relative;display:flex;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior:contain;scrollbar-width:none}
-#view .area.zoomed{overflow-x:hidden}
+#view .area{position:relative;display:flex;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x pinch-zoom}
+#view .area.zoomed{overflow-x:hidden}#view .area.zoomed,#view .area:has(.full){touch-action:auto}
+#view .area.back{transition:transform .2s}
 #view .slide{position:relative;flex:0 0 100%;height:100%;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always}
 #view .slide.full{overflow:auto;overscroll-behavior:contain}
 #view img{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down}
@@ -228,7 +229,7 @@ form{position:relative}
 <p id="net" role="status" hidden></p>
 <div class="pics" data-pics="draft"></div>
 <div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.20.0 (4917bc7)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.21.0 (b372eb9)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
@@ -914,7 +915,28 @@ new ResizeObserver(()=>{if(shot)aim()}).observe(area); // 画面を回したと�
 window.addEventListener('resize',()=>{if(shot)shot.goal=true}); // 回した直後に、前の幅のままの位置から番号を決めない
 // 指で拡大している間は、画像の中を動かす操作で切り替わらないようにする
 window.visualViewport?.addEventListener('resize',()=>area.classList.toggle('zoomed',visualViewport.scale>1.01));
-$('view').addEventListener('close',()=>{for(const g of shot.got.values())if(g.url)URL.revokeObjectURL(g.url);shot=null;area.replaceChildren()});
+$('view').addEventListener('close',()=>{for(const g of shot.got.values())if(g.url)URL.revokeObjectURL(g.url);shot=null;area.replaceChildren();pull(0)});
+// 下へのフリックで閉じる。横の動き、2本指、拡大中、実際の大きさのときは、画像を動かす操作とみなして何もしない
+let drag=null; // {x, y, t:触れた位置と時刻, on:下に動かしている間は true}
+function pull(y,back){area.classList.toggle('back',!!back);area.style.transform=y?`translateY(${y}px)`:'';$('view').style.background=y?`rgb(0 0 0 / ${Math.max(.4,1-y/500)})`:''}
+const drop=()=>{if(drag?.on)pull(0,true);drag=null};
+area.addEventListener('touchstart',e=>{
+  drop();const{clientX:x,clientY:y}=e.touches[0];
+  if(e.touches.length===1&&vbtn('size').ariaPressed!=='true'&&!(window.visualViewport?.scale>1.01))drag={x,y,t:e.timeStamp};
+},{passive:true});
+area.addEventListener('touchmove',e=>{
+  if(!drag)return;if(e.touches.length>1)return drop();
+  const x=e.touches[0].clientX-drag.x,y=e.touches[0].clientY-drag.y;
+  if(!drag.on){if(Math.hypot(x,y)<10)return;if(y<Math.abs(x)*1.2){drag=null;return}drag.on=true}
+  if(e.cancelable)e.preventDefault();
+  pull(Math.max(0,y));
+},{passive:false});
+area.addEventListener('touchend',e=>{
+  if(!drag?.on)return drop();
+  const y=e.changedTouches[0].clientY-drag.y;
+  if(y>120||y>40&&y/(e.timeStamp-drag.t)>.4){drag=null;$('view').close()}else drop(); // 大きく動かしたか、速くはじいた
+});
+area.addEventListener('touchcancel',drop);
 $('copy').onclick=()=>clip(toMd(cur()));
 $('save').onclick=()=>save(`${cur()}.md`,toMd(cur()));
 $('all').onclick=()=>save(`m3m0-all-${today}.md`,keys().map(toMd).join('\n---\n\n'));
