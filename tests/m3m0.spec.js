@@ -346,6 +346,56 @@ test('360px 幅でも、メモと返信のボタンが時刻に重ならず、�
   }).length)).toBe(0);
 });
 
+test('狭い画面では、日付の一覧をメニューから開き、選ぶと閉じる', async ({ page }) => {
+  await page.locator('#prev').click();
+  await post(page, '昨日の分');
+  await page.locator('#now').click();
+  const menu = page.locator('#menu'), button = page.locator('#open'), main = page.locator('main');
+  await expect(button).toBeHidden(); // 広い画面では、一覧を左に出したままにする
+  await expect(menu).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 700 });
+  await expect(menu).toBeHidden();
+  expect((await main.boundingBox()).width).toBe(360);
+  await button.click();
+  await page.locator('#days [data-day="2026-03-09"]').click();
+  await expect(menu).toBeHidden();
+  await expect(body(page)).toHaveText(['昨日の分']);
+  expect((await main.boundingBox()).width).toBe(360);
+  // キーボードで開閉でき、閉じるとボタンに戻る
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(menu.getByRole('button', { name: 'Close menu' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  // 閉じるボタンと、メニューの外側でも閉じる
+  await button.click();
+  await menu.getByRole('button', { name: 'Close menu' }).click();
+  await expect(menu).toBeHidden();
+  await button.click();
+  await page.mouse.click(350, 400);
+  await expect(menu).toBeHidden();
+  // メニューの中の操作も使え、終わると閉じる
+  await button.click();
+  expect((await download(page, '#backup')).text).toContain('昨日の分');
+  await expect(menu).toBeHidden();
+  await button.click();
+  await restore(page, backup({ a: { t: at('08:00').getTime(), h: '08:00', x: '復元した分' } }));
+  await expect(menu).toBeHidden();
+  await button.click();
+  await page.locator('#jump').fill('2026-03-10');
+  await expect(menu).toBeHidden();
+  await expect(body(page)).toHaveText(['復元した分']);
+  // 開いたまま画面を広げても、左の一覧に戻る
+  await button.click();
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await expect.poll(() => menu.evaluate(e => e.matches(':popover-open'))).toBe(false);
+  expect((await menu.boundingBox()).width).toBe(250);
+  expect((await main.boundingBox()).x).toBe(250);
+});
+
 test('前の日に追記でき、「Today」で戻れる', async ({ page }) => {
   await page.locator('#prev').click();
   await expect(page.locator('#title')).toHaveText('Mar 9');
@@ -517,6 +567,8 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
     await page.locator('#prev').click(); // Today ボタンも並び、ヘッダが最も混み合う
     await post(page, `# 見出し\n**太字** \`code\` https://example.com/${'a'.repeat(80)}\n- [x] 済\n- 項目\n> 引用\n\`\`\`\ncode\n\`\`\``);
+    if (width === 360) await page.locator('#open').click(); // メニューの中も確かめる
+    await expect(page.locator('#days')).toBeVisible();
     const found = await page.evaluate(() => {
       const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       const rgba = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
@@ -542,6 +594,7 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
       return bad;
     });
     expect(found).toEqual([]);
+    if (width === 360) await page.keyboard.press('Escape');
     // 通知は入力欄に重ならない
     await page.locator('[data-a=del]').click();
     await expect(page.locator('#toast')).toBeVisible();
