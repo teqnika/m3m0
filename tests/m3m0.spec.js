@@ -1164,3 +1164,78 @@ test('幅の狭い画面でも、画像を付けた入力欄と一覧が横に�
   await page.locator('[data-a=edit]').click();
   expect(await fits()).toBe(true);
 });
+
+test.describe('画像の切り替え', () => {
+  test.use({ hasTouch: true });
+  // 幅がそれぞれ違う画像を付けたメモを投稿し、開く
+  async function openImages(page, n, first = 0) {
+    const files = [];
+    for (let i = 0; i < n; i++) files.push(file(await picture(page, 600 + i * 10, 600)));
+    await attach(page, files);
+    await page.locator('#send').click();
+    await expect(pics(page)).toHaveCount(n);
+    await page.locator('#posts .pic').nth(first).click();
+  }
+  const at = page => page.locator('#view p');
+  // 画面の中央に見えている画像の幅
+  const visible = page => page.evaluate(() => { const r = document.querySelector('#view .area').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).naturalWidth; });
+  async function flick(page, x) {
+    const c = await page.context().newCDPSession(page), { width, height } = page.viewportSize(), y = height / 2;
+    const send = (type, ...touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', { x: width / 2 - x / 2, y });
+    for (let i = 1; i <= 10; i++) await send('touchMove', { x: width / 2 - x / 2 + x * i / 10, y });
+    await send('touchEnd');
+  }
+
+  test('フリック、矢印キー、ボタンで、同じメモの画像を切り替える', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await openImages(page, 4, 1);
+    await expect(at(page)).toHaveText('2 / 4');
+    expect(await visible(page)).toBe(610);
+    await flick(page, -250);
+    await expect(at(page)).toHaveText('3 / 4');
+    await expect.poll(() => visible(page)).toBe(620);
+    await flick(page, 250);
+    await expect(at(page)).toHaveText('2 / 4');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft'); // 最初の画像より前には進まない
+    await expect(at(page)).toHaveText('1 / 4');
+    await expect.poll(() => visible(page)).toBe(600);
+    await expect(page.locator('[data-v=prev]')).toBeDisabled();
+    await page.locator('[data-v=next]').focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+    await expect(at(page)).toHaveText('4 / 4');
+    await expect.poll(() => visible(page)).toBe(630);
+    await expect(page.locator('[data-v=prev]')).toBeFocused();
+    await page.setViewportSize({ width: 700, height: 390 }); // 画面を回しても、同じ画像のまま
+    await expect.poll(() => visible(page)).toBe(630);
+    await expect(at(page)).toHaveText('4 / 4');
+    // 表示中の画像の前後だけを読み込む
+    expect(await page.locator('#view img').evaluateAll(l => l.map(i => i.naturalWidth >= 600))).toEqual([false, false, true, true]);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#view')).toBeHidden();
+    await expect(page.locator('#posts .pic').nth(1)).toBeFocused();
+  });
+
+  test('実際の大きさのときは、フリックで切り替わらず画像の中を動かせる', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await openImages(page, 2);
+    await expect(at(page)).toHaveText('1 / 2');
+    await page.locator('[data-v=size]').click();
+    await flick(page, -250);
+    await flick(page, -250);
+    await expect.poll(() => page.locator('#view .slide').first().evaluate(e => e.scrollLeft)).toBe(210);
+    await expect(at(page)).toHaveText('1 / 2');
+    await page.locator('[data-v=next]').click();
+    await expect(at(page)).toHaveText('2 / 2');
+    await expect(page.locator('[data-v=size]')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('画像が1枚だけのときは、切り替えのボタンを出さない', async ({ page }) => {
+    await openImages(page, 1);
+    await expect(at(page)).toHaveText('');
+    await expect(page.locator('[data-v=next]')).toBeHidden();
+    await page.keyboard.press('ArrowRight');
+    expect(await visible(page)).toBe(600);
+  });
+});

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-U7GGz9q1f3m6AxZXn5aDUeIIvJBLsA6OxCLASRzbHDQ='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-5AohqMVL9+MJxOs2yyugFHn73CYiS+0hrP7Ij5T+SSM='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -171,9 +171,14 @@ body.drop .box{outline:3px dashed var(--teal);outline-offset:2px}
 #view[open]{display:grid}
 #view .top{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:4px 8px}
 #view p{flex:1;margin:0;padding-left:8px;font-size:14px}#view .link{color:#fff;padding:0 12px}
-#view .area{position:relative;overflow:auto}
+#view .turn{flex:none;width:44px;height:44px;border-radius:6px;display:grid;place-items:center}
+#view .turn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#view .area{position:relative;display:flex;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior:contain;scrollbar-width:none}
+#view .area.zoomed{overflow-x:hidden}
+#view .slide{position:relative;flex:0 0 100%;height:100%;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always}
+#view .slide.full{overflow:auto;overscroll-behavior:contain}
 #view img{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down}
-#view .area.full img{position:static;display:block;width:auto;height:auto;margin:auto}
+#view .slide.full img{position:static;display:block;width:auto;height:auto;margin:auto}
 .thread{margin:10px 8px 0 0;border-top:1px solid var(--rule)}
 .rep{padding:4px 0 6px 14px;margin-left:2px;border-left:2px solid var(--rule)}
 .rep:first-of-type{margin-top:8px}
@@ -223,13 +228,13 @@ form{position:relative}
 <p id="net" role="status" hidden></p>
 <div class="pics" data-pics="draft"></div>
 <div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.19.1 (4b8553f)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.20.0 (4917bc7)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
 <dialog id="ask" aria-labelledby="asktitle" aria-describedby="asktext askmore"><h2 id="asktitle"></h2><p id="asktext" class="what" lang="ja"></p><p id="askmore"></p><div><button type="button" class="btn" value="" autofocus>Cancel</button><button type="button" class="btn red" value="yes">Delete</button></div></dialog>
-<dialog id="view" aria-label="Image"><div class="top"><p role="status"></p><button type="button" class="link" data-v="size" aria-pressed="false">Actual size</button><button type="button" class="link" data-v="close" autofocus>Close</button></div><div class="area"><img alt="Attached image"></div></dialog>
+<dialog id="view" aria-label="Image"><div class="top"><p role="status"></p><button type="button" class="turn" data-v="prev" aria-label="Previous image" title="Previous image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="turn" data-v="next" aria-label="Next image" title="Next image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button type="button" class="link" data-v="size" aria-pressed="false">Actual size</button><button type="button" class="link" data-v="close" autofocus>Close</button></div><div class="area"></div></dialog>
 <script>
 /* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する。
    サーバー版（server/）では、page.js がこの前に差し込む script が m3m0.store を用意し、保存先をサーバーに替える */
@@ -828,7 +833,7 @@ const isPic=f=>f.type.startsWith('image/')||/\.hei[cf]$/i.test(f.name); // Windo
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-add],[data-rm],[data-view]');if(!b)return;
   if(b.dataset.add){addTo=b.dataset.add;$('file').click()}
-  else if(b.dataset.view)view(b.dataset.view);
+  else if(b.dataset.view)view([...b.parentNode.querySelectorAll('[data-view]')].map(e=>e.dataset.view),b.dataset.view);
   else{
     const box=b.closest('[data-pics]'),to=box.dataset.pics,l=picsOf(to),n=l?.indexOf(b.dataset.rm);if(!(n>=0))return;
     l.splice(n,1);drawTray(to);if(to==='draft')keepPics();
@@ -850,21 +855,66 @@ document.addEventListener('drop',e=>{
   const l=[...e.dataTransfer.files].filter(isPic);
   if(l.length)addPics(boxOf(e.target),l);else toast('Only images can be added');
 });
-/* 画像を大きく表示する。読み込むまでは、小さい画像を表示する */
-let viewing='';
-async function view(id){
-  const d=$('view'),i=d.querySelector('img'),p=d.querySelector('p');
-  viewing=id;p.textContent='Loading…';if(urls.has(id))i.src=urls.get(id);
-  viewSize(false);d.showModal();
-  let u;
-  try{u=URL.createObjectURL(await memos.image(id))}catch(e){if(viewing===id)p.textContent=e?.code==='signed_out'?'Your sign-in has expired.':'Image not available';return}
-  if(viewing!==id)return URL.revokeObjectURL(u);
-  i.src=u;p.textContent='';
-  d.addEventListener('close',()=>URL.revokeObjectURL(u),{once:true});
+/* 画像を大きく表示する。同じメモの画像を横に並べ、フリックはブラウザの横スクロールに任せる。指で拡大する操作とぶつからないようにするため */
+let shot=null; // {ids:並べた画像, at:表示中の番号, goal:at の位置に合わせている間は true, got:番号ごとの {msg, url}}
+const area=$('view').querySelector('.area'),vbtn=n=>$('view').querySelector(`[data-v=${n}]`);
+function view(ids,id){
+  shot={ids,at:ids.indexOf(id),got:new Map()};
+  area.innerHTML=ids.map((id,i)=>`<div class="slide"><img alt="Image ${i+1} of ${ids.length}"${urls.has(id)?` src="${urls.get(id)}"`:''}></div>`).join('');
+  $('view').showModal();turn(shot.at);
 }
-function viewSize(full){$('view').querySelector('.area').classList.toggle('full',full);$('view').querySelector('[data-v=size]').ariaPressed=full}
-$('view').onclick=e=>{const v=e.target.dataset.v;if(v==='close')$('view').close();if(v==='size')viewSize(e.target.ariaPressed!=='true')};
-$('view').addEventListener('close',()=>{viewing='';$('view').querySelector('img').removeAttribute('src')});
+function turn(i){if(!area.children[i])return;shot.at=i;aim();settle()}
+// 表示中の画像と、その前後だけを読み込む。すべて開くと、iPhone のメモリが足りなくなるおそれがあるため
+function settle(){
+  const{ids,at,got}=shot;viewSize(false);
+  for(const[i,g]of got)if(Math.abs(i-at)>1||g.failed){
+    if(g.url){const m=area.children[i].firstChild,u=urls.get(ids[i]);if(u)m.src=u;else m.removeAttribute('src');URL.revokeObjectURL(g.url)}
+    got.delete(i);
+  }
+  for(const i of[at,at+1,at-1])if(ids[i]&&!got.has(i))loadShot(shot,i);
+  viewState();
+}
+async function loadShot(v,i){
+  const g={msg:'Loading…'};v.got.set(i,g);
+  try{
+    const b=await memos.image(v.ids[i]);if(shot!==v||v.got.get(i)!==g)return;
+    g.url=URL.createObjectURL(b);area.children[i].firstChild.src=g.url;g.msg='';
+  }catch(e){g.failed=true;g.msg=e?.code==='signed_out'?'Your sign-in has expired.':'Image not available'}
+  if(shot===v)viewState();
+}
+function viewState(){
+  const{ids,at,got}=shot,n=ids.length,t=[n>1&&`${at+1} / ${n}`,got.get(at)?.msg].filter(Boolean).join(' · '),p=$('view').querySelector('p'),prev=vbtn('prev'),next=vbtn('next'),f=document.activeElement;
+  if(p.textContent!==t)p.textContent=t;
+  prev.hidden=next.hidden=n<2;prev.disabled=!at;next.disabled=at===n-1;
+  if(f===prev&&prev.disabled)next.focus();else if(f===next&&next.disabled)prev.focus(); // 端まで来ても、キーボードの操作を続けられるようにする
+}
+function viewSize(full){[...area.children].forEach((e,i)=>e.classList.toggle('full',full&&i===shot.at));vbtn('size').ariaPressed=full}
+$('view').onclick=e=>{
+  const v=e.target.closest('[data-v]')?.dataset.v;
+  if(v==='close')$('view').close();if(v==='size')viewSize(vbtn('size').ariaPressed!=='true');
+  if(v==='prev')turn(shot.at-1);if(v==='next')turn(shot.at+1);
+};
+$('view').onkeydown=e=>{
+  const n={ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(!n||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||vbtn('size').ariaPressed==='true')return; // 実際の大きさのときは、画像の中を動かす
+  e.preventDefault();turn(shot.at+n);
+};
+// フリックの惰性が残っている間は、ボタンや画面の回転で合わせた位置が、惰性に負けてずれることがある。
+// goal（合わせたい番号）を覚えておき、動きが止まってもずれていたら合わせ直す。次に指やホイールで動かすまでは、位置から番号を決めない
+let still;
+const align=()=>area.scrollLeft=area.children[shot.at].offsetLeft,here=()=>Math.round(area.scrollLeft/area.clientWidth);
+function aim(){shot.goal=true;align();check()}
+function check(){clearTimeout(still);still=setTimeout(()=>{if(shot?.goal&&here()!==shot.at)align()},120)}
+area.onscroll=()=>{
+  if(!shot)return;if(shot.goal)return check();
+  const i=here();if(i!==shot.at&&area.children[i]){shot.at=i;settle()}
+};
+for(const t of['touchstart','wheel'])area.addEventListener(t,()=>{if(shot)shot.goal=false},{passive:true});
+new ResizeObserver(()=>{if(shot)aim()}).observe(area); // 画面を回したとき
+window.addEventListener('resize',()=>{if(shot)shot.goal=true}); // 回した直後に、前の幅のままの位置から番号を決めない
+// 指で拡大している間は、画像の中を動かす操作で切り替わらないようにする
+window.visualViewport?.addEventListener('resize',()=>area.classList.toggle('zoomed',visualViewport.scale>1.01));
+$('view').addEventListener('close',()=>{for(const g of shot.got.values())if(g.url)URL.revokeObjectURL(g.url);shot=null;area.replaceChildren()});
 $('copy').onclick=()=>clip(toMd(cur()));
 $('save').onclick=()=>save(`${cur()}.md`,toMd(cur()));
 $('all').onclick=()=>save(`m3m0-all-${today}.md`,keys().map(toMd).join('\n---\n\n'));
