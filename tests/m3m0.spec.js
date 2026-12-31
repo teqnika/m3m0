@@ -428,12 +428,18 @@ test('本文の「#タグ」で日付をまたいで絞り込め、もう一度�
   await page.locator('#prev').click();
   await post(page, '昨日の会議 #仕事');
   await page.locator('#now').click();
+  // タグの表示名は最後に書いたものになるため、時刻を進めて順番を決める
+  await page.clock.setFixedTime(at('09:06'));
   await post(page, '#仕事 資料を作る #Idea');
+  await page.clock.setFixedTime(at('09:07'));
   await post(page, '牛乳 #買い物');
+  await page.clock.setFixedTime(at('09:08'));
   await post(page, '返信にタグ');
   await cards(page).filter({ hasText: '返信にタグ' }).locator('[data-a=reply]').click();
   await page.locator('#replybox').fill('＃idea');
+  await page.clock.setFixedTime(at('09:09'));
   await page.locator('[data-a=rsend]').click();
+  await page.clock.setFixedTime(at('09:10'));
   await post(page, '#仕事場 の片付け');
   await expect(tagList(page)).toHaveText(['#idea2', '#仕事2', '#仕事場1', '#買い物1']);
   // メモの中のタグ。前方が同じ「#仕事場」は含めない
