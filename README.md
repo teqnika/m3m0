@@ -112,6 +112,15 @@ Node.js 22 以降と、Cloudflare のアカウントが必要です。
 - 無料プランには[1日の上限](https://developers.cloudflare.com/durable-objects/platform/pricing/)があります。画面を1日中表示していても収まる見込みですが、同じアカウントのほかの Durable Objects の分も合わせて数えます。超えると、日本時間の午前9時まで使えません。メモは消えません。
 - 1件のメモは約 8 MB までです。
 
+### ログ
+
+[Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) を有効にしています。[Cloudflare のダッシュボード](https://dash.cloudflare.com/?to=/:account/workers-and-pages)で「m3m0」を選び、「Observability」を開くと見られます。
+
+- アクセスごとの記録（日時、m3m0 の URL、結果、IP アドレスやブラウザの種類などのヘッダ）と、エラーが残ります。メモの本文、投稿した URL、AI の要約は残しません。
+- Cookie や認証のヘッダの値は、Cloudflare が伏せて記録します。
+- ログは最長7日で消えます。無料プランでは1日 0.5 GB までで、超えた分は記録されません。有料プランでは、[含まれる量](https://developers.cloudflare.com/observability/pricing/)を超えた分が課金されます。どちらも、同じアカウントのほかのログも合わせて数えます。
+- 残したくないときは、`wrangler.jsonc` の `observability` の `enabled` を `false` にして公開します。
+
 ## AI の要約（サーバー版）
 
 「AI Summary」を押すと、表示している日のメモと返信を AI が短くまとめ、画面の上に表示します。単体版は外部と通信しないため使えません。
