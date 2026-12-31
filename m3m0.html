@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-YLeEXx5KN+PelUIcE7U4ptBgSKpUeC9o86a01bK7G98=' 'sha256-rVpza2GU8qGYWQ/kDvD3IfLAWghNbyjCxOKqK8vn73M='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-YLeEXx5KN+PelUIcE7U4ptBgSKpUeC9o86a01bK7G98=' 'sha256-50x3nUbECWf/eZ45m4lRBy7+BzG8DNOLuhVibvprFy4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -192,7 +192,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.2 (182ae3d)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.3 (e704aed)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -346,19 +346,24 @@ const failed=e=>note(ERROR[e?.code]||'Could not save. Reload the page and try ag
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
 
 /* 表示 */
-// ユーザー名やホスト名の % を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない
 const titleOf=u=>m3m0.store?.title?.(u)||''; // リンク先のタイトル。サーバー版だけが持つ
 // 40文字に縮める。ホスト名は、途中で切ると行き先を見間違えるため、すべて表示する
 const short=u=>{const n=Math.max(39,u.match(/^https:\/\/[^\/?#\\]*/)[0].length);return u.length>n+1?u.slice(0,n)+'…':u};
-// タイトルは行き先を偽れるため、ホスト名を並べる
+// ユーザー名やホスト名の % を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない
+const unsafe=u=>/^https:\/\/[^\/?#\\]*[@%]/.test(u);
+// タイトルや [文字](URL) の文字は行き先を偽れるため、ホスト名を並べる
+const anchor=(u,t,host)=>`<a href="${esc(u)}" title="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`+(host?` <small>${esc(new URL(u).host)}</small>`:'');
 function link(u){
-  if(/^https:\/\/[^\/?#\\]*[@%]/.test(u))return esc(u);
+  if(unsafe(u))return esc(u);
   const t=titleOf(u);
-  return `<a href="${esc(u)}" title="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t||short(u))}</a>`+(t?` <small>${esc(new URL(u).host)}</small>`:'');
+  return anchor(u,t||short(u),!!t);
 }
-// 最後の選択肢はタグ（#仕事）。数字だけ（#12）と、語の途中の # はタグにしない。すぐ後に URL が続いても、URL は今までどおりリンクにする。\uff08 からは、全角の始め括弧「（」「「」「『」、句読点、全角の「＃」
-const INLINE=/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+|(?<![^\s(,\uff08\u300c\u300e\u3001\u3002])[#\uff03]((?=[\p{N}_-]*(?!https:\/\/)\p{L})(?:(?!https:\/\/)[\p{L}\p{M}\p{N}_-])+)/gu;
-const inline=s=>{let o='',i=0;for(const m of s.matchAll(INLINE)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:m[3]?`<button type="button" class="tag" data-tag="${esc(m[3])}">${esc(m[0])}</button>`:link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
+// [文字](URL)。文字が URL なら、行き先と違うおそれがあるため、行き先の URL を表示する
+const named=(all,t,u)=>unsafe(u)||!URL.canParse(u)?esc(all):/https?:\/\//i.test(t)||!t.trim()?link(u):anchor(u,t,true);
+// 4つめの選択肢はタグ（#仕事）。数字だけ（#12）と、語の途中の # はタグにしない。すぐ後に URL が続いても、URL は今までどおりリンクにする。\uff08 からは、全角の始め括弧「（」「「」「『」、句読点、全角の「＃」
+// URL は、対になっていない「)」、全角の括弧と句読点、最後の「.」「,」などの前で終わる。\u の並びは、全角の括弧と句読点。最後は [文字](URL)
+const INLINE=/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/(?:[^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]|\([^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]*\))+(?<![.,:;!?])|(?<![^\s(,\uff08\u300c\u300e\u3001\u3002])[#\uff03]((?=[\p{N}_-]*(?!https:\/\/)\p{L})(?:(?!https:\/\/)[\p{L}\p{M}\p{N}_-])+)|\[([^\[\]]+)\]\((https:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\))+)\)/gu;
+const inline=s=>{let o='',i=0;for(const m of s.matchAll(INLINE)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:m[3]?`<button type="button" class="tag" data-tag="${esc(m[3])}">${esc(m[0])}</button>`:m[4]?named(m[0],m[4],m[5]):link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
 const FENCE=/^```/; // コードの始まりと終わり
 const TASK=/^(\s*[-*] \[)([ xX])(\] )(.*)$/;
 function body(x){

@@ -293,6 +293,7 @@ test('タイトルの読み取りが、壊れたページや大きなページ�
   expect(await fetchTitle('https://loop.test/', async () => { hops++; return { status: 302, location: '/', type: '', cancel() {} }; })).toBe('');
   expect(hops).toBe(6);
   expect(links('```\nhttps://a.test/\n```\n`https://b.test/` https://c.test@d.test/ https://e.test/ https://e.test/')).toEqual(['https://e.test/']);
+  expect(links('[名前](https://a.test/)で「b」 (https://c.test/)で https://d.test/（e） https://f.test/g_(h).')).toEqual(['https://c.test/', 'https://d.test/', 'https://f.test/g_(h)']);
 });
 
 test('360px 幅で、保存先の表示がはみ出さない', async ({ context }) => {

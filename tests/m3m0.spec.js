@@ -696,6 +696,25 @@ test('行き先を見間違えやすい URL はリンクにしない', async ({ 
   await expect(body(page)).toContainText('https://example.com@evil.example/');
 });
 
+test('URL の後に続く文章や記号を、リンクに含めない', async ({ page }) => {
+  const x = '最新の28件は[モデル一覧](https://example.com/models)で「Free Endpoint」に絞ると確認できます。';
+  await post(page, `${x}\n(https://example.com/a)で「b」 https://example.com/c「d」 https://example.com/A_(B) See https://example.com/e. https://example.com/f?g=1,2, https://example.com/日本語（h）`);
+  const a = body(page).locator('a');
+  await expect(a).toHaveText(['モデル一覧', ...['a', 'c', 'A_(B)', 'e', 'f?g=1,2', '日本語'].map(p => `https://example.com/${p}`)]);
+  await expect(a.first()).toHaveAttribute('href', 'https://example.com/models');
+  await expect(body(page)).toContainText('最新の28件はモデル一覧 example.comで「Free Endpoint」に絞ると確認できます。');
+  expect((await download(page, '#save')).text).toContain(x); // 本文は変えない
+});
+
+test('Markdown のリンクは、文字と行き先のホスト名を表示する', async ({ page }) => {
+  await post(page, '[<b>x</b>](https://example.com/A_(B)) [https://good.example/](https://evil.example/) [y](https://example.com@evil.example/) [z](javascript:alert(1)) `[c](https://example.com/c)`');
+  const a = body(page).locator('a');
+  await expect(a).toHaveText(['<b>x</b>', 'https://evil.example/']);
+  await expect(a.first()).toHaveAttribute('href', 'https://example.com/A_(B)');
+  await expect(body(page).locator('small')).toHaveText(['example.com']);
+  await expect(body(page)).toContainText('[y](https://example.com@evil.example/) [z](javascript:alert(1)) [c](https://example.com/c)');
+});
+
 test('長い URL は 40 文字に短縮し、ホスト名は途中で切らない', async ({ page }) => {
   const u = `https://example.com/${'a'.repeat(50)}`, host = `https://www.example.com.${'long.'.repeat(8)}example`, fit = `https://example.com/${'b'.repeat(20)}`;
   await post(page, `${u} ${host}/path ${fit}`);

@@ -3,14 +3,14 @@
 const MAX_LINKS = 20; // 1つのメモで開く URL の数。Workers の無料プランは、1回の処理で開けるのが転送を含めて50まで
 const MAX_HOPS = 5, MAX_BYTES = 2 * 2 ** 20, TIMEOUT = 10000;
 
-// m3m0.html がリンクにする URL と同じものを選ぶ。コードの中と、行き先を見間違えやすい URL は除く
+// m3m0.html がリンクにする URL と同じものを選ぶ。コードの中、行き先を見間違えやすい URL、表示する文字が決まっている [文字](URL) は除く
 function links(text) {
   const found = new Set();
   let code = false;
   for (const line of text.split('\n')) {
     if (/^```/.test(line)) { code = !code; continue; }
     if (code) continue;
-    for (const [u] of line.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/[^\s<>"'`）」』、。]+/g)) {
+    for (const [u] of line.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/(?:[^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]|\([^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]*\))+(?<![.,:;!?])|\[([^\[\]]+)\]\((https:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\))+)\)/g)) {
       if (u.startsWith('https://') && !/^https:\/\/[^\/?#\\]*[@%]/.test(u) && URL.canParse(u)) found.add(u);
     }
   }
