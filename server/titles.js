@@ -6,13 +6,17 @@ const MAX_HOPS = 5, MAX_BYTES = 2 * 2 ** 20, TIMEOUT = 10000;
 // m3m0.html がリンクにする URL と同じものを選ぶ。コードの中、行き先を見間違えやすい URL、表示する文字が決まっている [文字](URL) は除く
 function links(text) {
   const found = new Set();
+  const read = s => {
+    for (const [u, , bold] of s.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/(?:[^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]|\([^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]*\))+(?<![.,:;!?])|\[([^\[\]]+)\]\((https:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\))+)\)/g)) {
+      if (bold) read(bold); // 太字の中の URL もリンクになる
+      else if (u.startsWith('https://') && !/^https:\/\/[^\/?#\\]*[@%]/.test(u) && URL.canParse(u)) found.add(u);
+    }
+  };
   let code = false;
   for (const line of text.split('\n')) {
     if (/^```/.test(line)) { code = !code; continue; }
     if (code) continue;
-    for (const [u] of line.matchAll(/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/(?:[^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]|\([^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]*\))+(?<![.,:;!?])|\[([^\[\]]+)\]\((https:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\))+)\)/g)) {
-      if (u.startsWith('https://') && !/^https:\/\/[^\/?#\\]*[@%]/.test(u) && URL.canParse(u)) found.add(u);
-    }
+    read(line);
   }
   return [...found].slice(0, MAX_LINKS);
 }
