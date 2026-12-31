@@ -91,7 +91,7 @@ test('画面、通知、書き出しの表記がすべて英語になってい�
   }
   await expect(page.locator('[data-a=fold]')).toHaveText('Show 2 earlier replies');
   await page.locator('[data-a=reply]').click();
-  await page.locator('article > .top [data-a=edit]').click();
+  await page.locator('article > div > .top [data-a=edit]').click();
   await check();
   await page.locator('[data-a=cancel]').click();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -253,13 +253,13 @@ test('親メモを削除すると返信も消え、「Undo」で両方戻る', a
   await page.locator('#replybox').fill('返信メモ');
   await page.locator('[data-a=rsend]').click();
   await expect(page.locator('.rep .body')).toHaveText('返信メモ');
-  await page.locator('article > .top [data-a=del]').click();
+  await page.locator('article > div > .top [data-a=del]').click();
   await expect(page.locator('#asktitle')).toHaveText('Delete this memo and 1 reply?');
   await confirm(page);
   await expect(cards(page)).toHaveCount(0);
   await expect(page.locator('#toast')).toContainText('Deleted memo and 1 reply');
   await page.locator('#toast button').click();
-  await expect(page.locator('article > .body')).toHaveText('親メモ');
+  await expect(page.locator('article > div > .body')).toHaveText('親メモ');
   await expect(page.locator('.rep .body')).toHaveText('返信メモ');
 });
 
@@ -359,7 +359,7 @@ test('メモを翌日にコピーでき、元のメモは変わらず、「Undo�
     await expect(page.locator('.rep')).toHaveCount(i + 1);
   }
   const next = page.locator('#days [data-day="2026-03-11"]');
-  await page.locator('article > .top [data-a=next]').click();
+  await page.locator('article > div > .top [data-a=next]').click();
   await expect(page.locator('#toast span')).toHaveText('Copied memo and 2 replies to Mar 11');
   await expect(page.locator('#title')).toHaveText('Mar 10'); // 表示中の日は変わらない
   await expect(cards(page)).toHaveCount(1);
@@ -368,7 +368,7 @@ test('メモを翌日にコピーでき、元のメモは変わらず、「Undo�
   await expect(next).toHaveCount(0);
   await expect(page.locator('.rep')).toHaveCount(2);
   // メモは返信ごと、返信はその返信だけがコピーされる
-  await page.locator('article > .top [data-a=next]').click();
+  await page.locator('article > div > .top [data-a=next]').click();
   await expect(next).toContainText('1 memo');
   await page.clock.setFixedTime(at('09:10'));
   await page.locator('.rep [data-a=next]').first().click();
@@ -412,6 +412,47 @@ test('360px 幅でも、メモと返信のボタンが時刻に重ならず、�
     const t = r.getBoundingClientRect(), a = e.querySelector('.act').getBoundingClientRect();
     return e.scrollWidth > e.clientWidth || (t.right > a.left && t.bottom > a.top);
   }).length)).toBe(0);
+});
+
+test('長いメモをスクロールしても、読んでいるメモか返信のアイコンが上端に残り、押せる', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const long = name => [name, ...Array.from({ length: 40 }, (_, i) => `- ${i + 1} https://example.com/${i}`)].join('\n');
+  await post(page, long('メモ'));
+  await page.locator('[data-a=reply]').click();
+  await page.locator('#replybox').fill(long('返信'));
+  await page.locator('[data-a=rsend]').click();
+  await expect(page.locator('.rep')).toHaveCount(1);
+  const memo = page.locator('article > div:first-child'), rep = page.locator('.rep');
+  // 本文の途中が上端に来るまでスクロールし、アイコンの行と一覧の上端の差を返す
+  const middle = part => part.evaluate(e => {
+    const log = document.getElementById('log'), top = () => log.getBoundingClientRect().top;
+    log.scrollTop += e.getBoundingClientRect().top + e.offsetHeight / 2 - top();
+    return e.querySelector('.top').getBoundingClientRect().top - top();
+  });
+  expect(Math.abs(await middle(rep))).toBeLessThan(1);
+  await expect(memo.locator('.act')).not.toBeInViewport(); // 返信を読んでいる間に、元のメモのアイコンは残さない
+  await rep.locator('[data-a=del]').click({ trial: true });
+  expect(Math.abs(await middle(memo))).toBeLessThan(1);
+  await memo.locator('[data-a=del]').click({ trial: true });
+
+  // 上へ戻る向きにキーボードで移ったリンクが、残した行の下に隠れない
+  await memo.locator('.body a').nth(20).evaluate(e => e.focus({ preventScroll: true }));
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+Tab');
+  expect(await page.evaluate(() => document.activeElement.getBoundingClientRect().top
+    - document.activeElement.closest('article').querySelector('.top').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+
+  // 途中で編集を始めても、入力欄が残した行の下に隠れない
+  await middle(memo);
+  await memo.locator('[data-a=edit]').click();
+  await expect(page.locator('#editbox')).toBeFocused();
+  expect(await page.evaluate(() => document.getElementById('editbox').getBoundingClientRect().top
+    - document.querySelector('article .top').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+  await page.locator('[data-a=cancel]').click();
+
+  // 通知は、残した行より手前に出る
+  await middle(memo);
+  await memo.locator('[data-a=next]').click();
+  await page.locator('#toast button').click();
 });
 
 test('狭い画面では、日付の一覧をメニューから開き、選ぶと閉じる', async ({ page }) => {
