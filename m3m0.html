@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-BbJcucY+XsjPlS8U8fOluTG76nVSzbmEqUXfWfLvC+E=' 'sha256-cVY4WGWs5HFEyH7pa/OgRII+kTpi6zSBX1AaKkDUcEc='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-U7GGz9q1f3m6AxZXn5aDUeIIvJBLsA6OxCLASRzbHDQ='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -223,7 +223,7 @@ form{position:relative}
 <p id="net" role="status" hidden></p>
 <div class="pics" data-pics="draft"></div>
 <div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.19.0 (a8a4e1b)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.19.1 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
@@ -244,7 +244,7 @@ const ver=p=>p.e||p.t; // メモの版。最後に編集した時刻か、投稿
 const b64=b=>new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>ng(r.error);r.readAsDataURL(b)});
 const blob=s=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return new Blob([b],{type:'image/jpeg'})};
 const pics=p=>Array.isArray(p.i)?p.i:[]; // メモに付いた画像の id
-m3m0.util={$,p2,ymd,isDay,num,ver,b64,pics}; // 画面の script でも使う
+m3m0.util={$,p2,ymd,isDay,num,ver,b64,blob,pics}; // 画面の script でも使う
 
 let days={},conn,changed=()=>{}; // changed:読み直した後に、画面へ {日付:{id:メモ}} を渡す
 const req=q=>new Promise((ok,ng)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)});
@@ -433,7 +433,7 @@ if(store===local)navigator.storage?.persist?.().catch(()=>{}); // 空き容量�
 </script>
 <script>
 {
-const{$,p2,ymd,isDay,num,ver,pics}=m3m0.util,{memos}=m3m0;
+const{$,p2,ymd,isDay,num,ver,blob,pics}=m3m0.util,{memos}=m3m0;
 const W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
@@ -506,13 +506,16 @@ function shrink(img,area,quality){
   c.width=Math.max(1,Math.round(w*r));c.height=Math.max(1,Math.round(h*r));
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height); // JPEG は透明を持てない
   x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);
-  return new Promise((ok,ng)=>c.toBlob(b=>b?.type==='image/jpeg'?ok(b):ng(new Error('No JPEG')),'image/jpeg',quality));
+  // toBlob は、画面が忙しいと1回に1秒ほど待たされることがある（Chromium で確認）
+  const u=c.toDataURL('image/jpeg',quality),head='data:image/jpeg;base64,';
+  if(!u.startsWith(head))throw new Error('No JPEG');
+  return blob(u.slice(head.length));
 }
 async function makePic(file){
   const u=URL.createObjectURL(file),img=new Image();
   try{
     img.src=u;await img.decode(); // <img> で読むと、写真の向きが反映される
-    const data=await shrink(img,2048*1536,.85),small=await shrink(img,480*360,.8);
+    const data=shrink(img,2048*1536,.85),small=shrink(img,480*360,.8);
     const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
     fresh.set(id,{data,small});urls.set(id,URL.createObjectURL(small));return id;
   }finally{URL.revokeObjectURL(u)}
