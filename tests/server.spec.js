@@ -463,7 +463,7 @@ test('前からあるメモは、最初にサインインした人だけが引�
   expect((await postsOf(A))[0].u).toBeUndefined(); // 投稿者のわからないメモは、編集してもわからないまま
   // サインインしていない人と、メールアドレスのわからない人には見せない。ヘッダでは名乗れない
   for (const email of [null, '']) for (const path of ['/api/posts', '/api/events']) expect((await as(email, path)).status, path).toBe(403);
-  expect((await fetch(`${url}/api/posts`, { headers: { 'm3m0-user': A } })).status).toBe(403);
+  expect((await fetch(`${url}/api/posts`, { headers: { 'm3m0-auth-user': A } })).status).toBe(403);
   const { port } = new URL(url);
   await stop('SIGKILL');
   await start(port);

@@ -8,7 +8,7 @@ import summary from '../server/summary.js';
 
 const { SCHEMA, createStore, fail, isObject } = memos;
 const encoder = new TextEncoder();
-const USER = 'm3m0-user'; // Worker から Durable Object に、サインイン中のユーザーを伝えるヘッダ
+const USER = 'm3m0-auth-user'; // Worker から Durable Object に、サインイン中のユーザーを伝えるヘッダ。名前に auth を含むと、Workers Logs がメールアドレスを伏せる
 const LIMIT = 16 * 2 ** 20; // 1回の送信の上限。メモリの上限（128 MB）に収める。画面は大きな復元を分けて送る
 const HEAD = {
   // no-transform: Cloudflare の機能に HTML を書き換えさせない（書き換えると CSP のハッシュと合わなくなる）
