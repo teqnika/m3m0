@@ -1179,11 +1179,13 @@ test.describe('画像の切り替え', () => {
   const at = page => page.locator('#view p');
   // 画面の中央に見えている画像の幅
   const visible = page => page.evaluate(() => { const r = document.querySelector('#view .area').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).naturalWidth; });
-  async function flick(page, x) {
-    const c = await page.context().newCDPSession(page), { width, height } = page.viewportSize(), y = height / 2;
+  async function flick(page, x, down = 0, { fingers = 1, wait = 0 } = {}) {
+    const c = await page.context().newCDPSession(page), { width, height } = page.viewportSize(), y = height / 2 - down / 2;
     const send = (type, ...touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints });
-    await send('touchStart', { x: width / 2 - x / 2, y });
-    for (let i = 1; i <= 10; i++) await send('touchMove', { x: width / 2 - x / 2 + x * i / 10, y });
+    const points = i => Array.from({ length: fingers }, (_, id) => ({ x: width / 2 - x / 2 + x * i / 10 + id * 60, y: y + down * i / 10, id }));
+    await send('touchStart', ...points(0));
+    for (let i = 1; i <= 10; i++) await send('touchMove', ...points(i));
+    await page.waitForTimeout(wait);
     await send('touchEnd');
   }
 
@@ -1229,6 +1231,30 @@ test.describe('画像の切り替え', () => {
     await page.locator('[data-v=next]').click();
     await expect(at(page)).toHaveText('2 / 2');
     await expect(page.locator('[data-v=size]')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('下へのフリックで閉じ、途中でやめたときや拡大中は閉じない', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await openImages(page, 2);
+    const view = page.locator('#view'), moved = () => page.locator('#view .area').evaluate(e => e.style.transform);
+    await expect(at(page)).toHaveText('1 / 2');
+    await flick(page, 0, 80, { wait: 400 }); // 少しだけ、ゆっくり動かした
+    expect(await moved()).toBe('');
+    await flick(page, 0, -300); // 上
+    await flick(page, 0, 300, { fingers: 2 });
+    await page.locator('[data-v=size]').click();
+    await flick(page, 0, 300);
+    await page.locator('[data-v=size]').click();
+    await flick(page, -250, 60); // ななめは、切り替えとして扱う
+    await expect(at(page)).toHaveText('2 / 2');
+    await expect(view).toBeVisible();
+    await flick(page, 0, 200);
+    await expect(view).toBeHidden();
+    // もう一度開くと、元の位置に表示する
+    await page.locator('#posts .pic').first().click();
+    await expect(at(page)).toHaveText('1 / 2');
+    expect(await moved()).toBe('');
+    expect(await visible(page)).toBe(600);
   });
 
   test('画像が1枚だけのときは、切り替えのボタンを出さない', async ({ page }) => {
