@@ -9,6 +9,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Memos"] }],
   // その日のメモの要約に使う Workers AI。この行を消すと「AI Summary」を表示しない
   "ai": { "binding": "AI" },
+  // Cloudflare のダッシュボードにログを残す（最長7日）。残るものは README.md を参照
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } },
   "workers_dev": true,
   "preview_urls": false
 }

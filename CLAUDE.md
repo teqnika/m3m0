@@ -35,6 +35,7 @@
 - サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。Workers 版は、Access が渡すメールアドレス（`ctx.access`）ごとに Durable Object を分ける（利用者の決定）。前からあるメモは名前が `memos` の Durable Object にあり、最初にサインインした人が持ち主になる（利用者の決定）。この名前と `user:メールアドレス` の形を変えると、公開済みのメモを読めなくなる。`compose.yaml` の初期設定では、起動した PC の外に公開しない。
 - `wrangler.jsonc` の `name`、`class_name`、`migrations` の既存の行は変えない。変えると、公開済みの Workers 版のメモを読めなくなる。
 - 投稿者は、メモの `u` にメールアドレスで記録する。サーバーが付け、編集しても変えない。
+- Workers 版は Workers Logs を有効にしている（利用者の決定）。URL、ヘッダ、`console` の出力が Cloudflare に残るため、メモの内容や個人情報を入れない。
 - 変更の通知は Server-Sent Events。WebSocket は、Worker 単位の Cloudflare Access を使うと 403 になるため使わない。
 - 日付はローカル日付の `YYYY-MM-DD` で扱う。`toISOString()` は日付がずれるため、日付を決めるのには使わない。
 - ユーザー名やホスト名の `%` を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない。
