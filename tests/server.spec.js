@@ -16,10 +16,12 @@ let ai, data, child, url, errors, contexts;
 const workers = () => test.info().project.name === 'workers';
 async function start(port = 0, env = {}) {
   child = spawn(process.execPath, workers() ? [join(__dirname, 'workers.js')] : ['-r', join(__dirname, 'fake-https.js'), resolve(__dirname, '..', 'server', 'server.js')], {
-    env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, M3M0_DATA: data, PORT: String(port), HOST: '127.0.0.1', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
     detached: true, // Workers 版は子プロセス（workerd）も動かすため、まとめて止める
   });
-  const [line] = await once(child.stdout, 'data');
+  child.stderr.on('data', text => process.stderr.write(text));
+  const failed = once(child, 'exit').then(() => { throw new Error('サーバーを起動できません'); });
+  const [line] = await Promise.race([once(child.stdout, 'data'), failed]);
   url = String(line).match(/http:\S+/)[0];
 }
 async function stop(signal = 'SIGTERM') {
@@ -523,4 +525,23 @@ test('Cloudflare Access が渡すユーザー情報を読める', async ({ conte
   await expect(page.locator('#who')).toHaveText('Signed in as dev@example.com');
   await post(page, 'メモ');
   expect((await posts()).map(p => p.u)).toEqual(['dev@example.com']);
+});
+
+test('ポートが使用中でも、テスト用の Workers 版を起動し直せる', async () => {
+  test.skip(!workers(), 'Workers 版のテストの準備だけに関わる');
+  await stop();
+  // 接続をすぐに切り、起動済みのサーバーと間違えないようにする
+  const busy = createServer().on('connection', s => s.destroy()).listen(0, '127.0.0.1');
+  await once(busy, 'listening');
+  const { port } = busy.address(), started = start(port);
+  let retried = false;
+  child.stderr.on('data', text => {
+    if (!String(text).includes('起動し直します')) return;
+    retried = true;
+    busy.close();
+  });
+  try { await started; } finally { busy.close(); }
+  expect(retried).toBe(true);
+  expect(url).toBe(`http://127.0.0.1:${port}`);
+  expect((await fetch(url)).status).toBe(200);
 });
