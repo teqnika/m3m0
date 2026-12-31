@@ -247,7 +247,7 @@ test('投稿した URL のタイトルを表示し、別の端末にも出る。
   await a.reload();
   await expect(body(a).locator('a').first()).toHaveText('記事の&タイトル <b>');
   // 編集で足した URL も取得し、消した URL のタイトルは残さない
-  await edit(a, 'https://site.test/sjis');
+  await edit(a, '**https://site.test/sjis**');
   await a.locator('[data-a=ok]').click();
   await expect(body(b).locator('a')).toHaveText(['日本']);
   const titles = async () => (await (await api('/api/posts')).json()).titles;
@@ -294,6 +294,7 @@ test('タイトルの読み取りが、壊れたページや大きなページ�
   expect(hops).toBe(6);
   expect(links('```\nhttps://a.test/\n```\n`https://b.test/` https://c.test@d.test/ https://e.test/ https://e.test/')).toEqual(['https://e.test/']);
   expect(links('[名前](https://a.test/)で「b」 (https://c.test/)で https://d.test/（e） https://f.test/g_(h).')).toEqual(['https://c.test/', 'https://d.test/', 'https://f.test/g_(h)']);
+  expect(links('**詳しくは https://a.test/** **`https://b.test/` [名前](https://c.test/)** https://d.test/')).toEqual(['https://a.test/', 'https://d.test/']);
 });
 
 test('360px 幅で、保存先の表示がはみ出さない', async ({ context }) => {

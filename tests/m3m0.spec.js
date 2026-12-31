@@ -715,6 +715,17 @@ test('Markdown のリンクは、文字と行き先のホスト名を表示す�
   await expect(body(page)).toContainText('[y](https://example.com@evil.example/) [z](javascript:alert(1)) [c](https://example.com/c)');
 });
 
+test('太字の中の URL と Markdown のリンクも、リンクになる', async ({ page }) => {
+  await post(page, '**[名前](https://example.com/a)** **詳しくは https://example.com/b** **`https://example.com/c` #太字 <b>x</b> https://example.com@evil.example/** #タグ');
+  const strong = body(page).locator('strong');
+  await expect(strong).toHaveText(['名前 example.com', '詳しくは https://example.com/b', 'https://example.com/c #太字 <b>x</b> https://example.com@evil.example/']);
+  await expect(strong.locator('a')).toHaveText(['名前', 'https://example.com/b']);
+  await expect(strong.locator('a').first()).toHaveAttribute('href', 'https://example.com/a');
+  await expect(strong.locator('code')).toHaveText('https://example.com/c');
+  await expect(body(page).locator('.tag')).toHaveText(['#タグ']);
+  await expect(tagList(page)).toHaveCount(1);
+});
+
 test('長い URL は 40 文字に短縮し、ホスト名は途中で切らない', async ({ page }) => {
   const u = `https://example.com/${'a'.repeat(50)}`, host = `https://www.example.com.${'long.'.repeat(8)}example`, fit = `https://example.com/${'b'.repeat(20)}`;
   await post(page, `${u} ${host}/path ${fit}`);

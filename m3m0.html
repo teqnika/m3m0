@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-YLeEXx5KN+PelUIcE7U4ptBgSKpUeC9o86a01bK7G98=' 'sha256-50x3nUbECWf/eZ45m4lRBy7+BzG8DNOLuhVibvprFy4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-YLeEXx5KN+PelUIcE7U4ptBgSKpUeC9o86a01bK7G98=' 'sha256-pxr4KB8IuUhhod+RaMqTiev2J9xtJ5LAzg3hSO9bFHk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -192,7 +192,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.3 (e704aed)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.4 (d57ef4e)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -363,7 +363,9 @@ const named=(all,t,u)=>unsafe(u)||!URL.canParse(u)?esc(all):/https?:\/\//i.test(
 // 4つめの選択肢はタグ（#仕事）。数字だけ（#12）と、語の途中の # はタグにしない。すぐ後に URL が続いても、URL は今までどおりリンクにする。\uff08 からは、全角の始め括弧「（」「「」「『」、句読点、全角の「＃」
 // URL は、対になっていない「)」、全角の括弧と句読点、最後の「.」「,」などの前で終わる。\u の並びは、全角の括弧と句読点。最後は [文字](URL)
 const INLINE=/`([^`]+)`|\*\*(.+?)\*\*|https:\/\/(?:[^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]|\([^\s<>"'`()\uff08\uff09\u300c-\u300f\u3010\u3011\u3008-\u300b\u3001\u3002\uff0c\uff0e\uff01\uff1f]*\))+(?<![.,:;!?])|(?<![^\s(,\uff08\u300c\u300e\u3001\u3002])[#\uff03]((?=[\p{N}_-]*(?!https:\/\/)\p{L})(?:(?!https:\/\/)[\p{L}\p{M}\p{N}_-])+)|\[([^\[\]]+)\]\((https:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\))+)\)/gu;
-const inline=s=>{let o='',i=0;for(const m of s.matchAll(INLINE)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${esc(m[2])}</strong>`:m[3]?`<button type="button" class="tag" data-tag="${esc(m[3])}">${esc(m[0])}</button>`:m[4]?named(m[0],m[4],m[5]):link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
+// 太字の中でも、コードとリンクは同じように表示する。タグにはしない
+const inline=(s,bold)=>{let o='',i=0;for(const m of s.matchAll(INLINE)){o+=esc(s.slice(i,m.index));o+=m[1]?`<code>${esc(m[1])}</code>`:m[2]?`<strong>${inline(m[2],true)}</strong>`:m[3]?bold?esc(m[0]):`<button type="button" class="tag" data-tag="${esc(m[3])}">${esc(m[0])}</button>`:m[4]?named(m[0],m[4],m[5]):link(m[0]);i=m.index+m[0].length}return o+esc(s.slice(i))};
+const titlesIn=s=>[...s.matchAll(INLINE)].flatMap(m=>m[2]?titlesIn(m[2]):titleOf(m[0]));
 const FENCE=/^```/; // コードの始まりと終わり
 const TASK=/^(\s*[-*] \[)([ xX])(\] )(.*)$/;
 function body(x){
@@ -441,7 +443,7 @@ function search({on,text}){
   return keys().reverse().flatMap(d=>{const h=threads(d).filter(hit);return h.length?[{head:d},...h]:[]});
 }
 // 表示が変わる値をまとめたもの。同じなら、カードを作り直さない
-const signature=p=>JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,[...c.x.matchAll(INLINE)].map(m=>titleOf(m[0])),c.e||0,by(c),edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
+const signature=p=>JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,titlesIn(c.x),c.e||0,by(c),edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
 let seen='';
 function drawPosts(force){ // force:手元の操作による再描画。それ以外は入力中のカードを作り直さない
   const cond=query(),{q}=cond,k=cur(),log=$('log'),box=$('posts');
