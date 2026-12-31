@@ -79,6 +79,7 @@ test('別の端末と同じメモを使え、投稿、編集、削除がすぐ�
   await b.locator('[data-a=ok]').click();
   await expect(body(a)).toHaveText(['B が編集']);
   await a.locator('[data-a=del]').click();
+  await a.locator('#ask [value=yes]').click();
   await expect(cards(b)).toHaveCount(0);
   await a.locator('#toast button').click();
   await expect(body(b)).toHaveText(['B が編集']);
@@ -165,6 +166,7 @@ test('編集中や返信中のメモが別の端末で削除されても、書�
   await b.locator('[data-a=edit]').click();
   await b.locator('#editbox').fill('書きかけの編集');
   await a.locator('[data-a=del]').click();
+  await a.locator('#ask [value=yes]').click();
   await expect(b.locator('#draft')).toHaveValue('書きかけの編集\n書きかけの返信');
   await expect(b.locator('#note')).toContainText('was moved to the box below');
 });
@@ -249,6 +251,7 @@ test('投稿した URL のタイトルを表示し、別の端末にも出る。
   const titles = async () => (await (await api('/api/posts')).json()).titles;
   expect(await titles()).toEqual({ 'https://site.test/sjis': '日本' });
   await a.locator('[data-a=del]').click();
+  await a.locator('#ask [value=yes]').click();
   await expect(cards(b)).toHaveCount(0);
   expect(await titles()).toEqual({});
 });

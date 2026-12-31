@@ -28,6 +28,7 @@ async function post(page, text) {
   await page.locator('#send').click();
   await expect(cards(page)).toHaveCount(n + 1);
 }
+const confirm = page => page.locator('#ask [value=yes]').click(); // 削除の確認画面の「Delete」
 const restore = (page, data) => page.locator('#restore').setInputFiles({
   name: 'backup.json',
   mimeType: 'application/json',
@@ -114,6 +115,9 @@ test('画面、通知、書き出しの表記がすべて英語になってい�
   expect(md.text).toBe('# 2026-03-09 (Mon)\n\n## 09:05 (Added Mar 10)\n\nlate\n\n### 09:05 (Mar 10)\n\nlate reply\n');
   await toast('Saved 2026-03-09.md');
   await page.locator('.rep [data-a=del]').click();
+  await expect(page.locator('#asktitle')).toHaveText('Delete this reply?');
+  await check();
+  await confirm(page);
   await toast('Reply deleted');
   await page.locator('#q').fill('none');
   await check();
@@ -250,11 +254,66 @@ test('親メモを削除すると返信も消え、「Undo」で両方戻る', a
   await page.locator('[data-a=rsend]').click();
   await expect(page.locator('.rep .body')).toHaveText('返信メモ');
   await page.locator('article > .top [data-a=del]').click();
+  await expect(page.locator('#asktitle')).toHaveText('Delete this memo and 1 reply?');
+  await confirm(page);
   await expect(cards(page)).toHaveCount(0);
   await expect(page.locator('#toast')).toContainText('Deleted memo and 1 reply');
   await page.locator('#toast button').click();
   await expect(page.locator('article > .body')).toHaveText('親メモ');
   await expect(page.locator('.rep .body')).toHaveText('返信メモ');
+});
+
+test('削除の前に確認し、Cancel か Esc でやめると消えない', async ({ page }) => {
+  const ask = page.locator('#ask'), del = page.locator('[data-a=del]');
+  await post(page, '<b>大事な</b>メモ');
+  await del.click();
+  await expect(page.locator('#asktitle')).toHaveText('Delete this memo?');
+  await expect(page.locator('#asktext')).toHaveText('<b>大事な</b>メモ'); // HTML として解釈しない
+  await expect(page.locator('#askmore')).toBeHidden();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toBeHidden();
+  await del.click();
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeHidden();
+  await expect(cards(page)).toHaveCount(1);
+  await page.reload();
+  await expect(body(page)).toHaveText(['<b>大事な</b>メモ']);
+  await del.click();
+  await confirm(page);
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page.locator('#toast span')).toHaveText('Memo deleted');
+  await page.reload();
+  await expect(page.locator('#empty')).toBeVisible();
+  await expect(cards(page)).toHaveCount(0);
+});
+
+test('削除の確認中に別のタブでメモが変わると、新しい内容で確認し直す', async ({ page, context }) => {
+  await post(page, '元');
+  const tab = await context.newPage();
+  await tab.clock.setFixedTime(at('09:06'));
+  await tab.goto(URL_);
+  await expect(cards(tab)).toHaveCount(1);
+  await page.locator('[data-a=del]').click();
+  await tab.locator('[data-a=reply]').click();
+  await tab.locator('#replybox').fill('後から付いた返信');
+  await tab.locator('[data-a=rsend]').click();
+  await expect(page.locator('.rep')).toHaveCount(1);
+  await confirm(page);
+  await expect(page.locator('#asktitle')).toHaveText('Delete this memo and 1 reply?');
+  await expect(page.locator('#askmore')).toContainText('changed in another tab or device');
+  await expect(cards(page)).toHaveCount(1);
+  await confirm(page);
+  await expect(cards(tab)).toHaveCount(0);
+  // 確認中に別のタブで削除されたときは、何もしない
+  await post(page, '次');
+  await expect(cards(tab)).toHaveCount(1);
+  await page.locator('[data-a=del]').click();
+  await tab.locator('[data-a=del]').click();
+  await confirm(tab);
+  await expect(cards(page)).toHaveCount(0);
+  await confirm(page);
+  await expect(page.locator('#ask')).toBeHidden();
+  await expect(page.locator('#note')).toBeHidden();
 });
 
 test('Markdown を表示し、HTML はタグとして解釈しない', async ({ page }) => {
@@ -468,6 +527,7 @@ test('本文の「#タグ」で日付をまたいで絞り込め、もう一度�
   await expect(tagList(page)).toHaveCount(4);
   // メモを消すとタグも消える
   await cards(page).filter({ hasText: '牛乳' }).locator('[data-a=del]').click();
+  await confirm(page);
   await expect(tagList(page)).toHaveText(['#idea2', '#仕事2', '#仕事場1']);
 });
 
@@ -599,6 +659,7 @@ test('IndexedDB の使用量を表示し、投稿、削除、別タブの変更�
   await expect(used).toHaveText(/^[89]\d\d KB$/);
   await tab.close();
   await cards(page).first().locator('[data-a=del]').click();
+  await confirm(page);
   await expect(cards(page)).toHaveCount(1);
   await expect(used).toHaveText(/^[45]\d\d KB$/);
 });
@@ -645,7 +706,7 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
     await post(page, `# 見出し\n**太字** \`code\` https://example.com/${'a'.repeat(80)}\n- [x] 済\n- 項目 #タグ #${'long'.repeat(20)}\n> 引用\n\`\`\`\ncode\n\`\`\``);
     if (width === 360) await page.locator('#open').click(); // メニューの中も確かめる
     await expect(page.locator('#days')).toBeVisible();
-    const found = await page.evaluate(() => {
+    const check = () => page.evaluate(() => {
       const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       const rgba = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
       const mix = (f, b, a = f[3]) => [0, 1, 2].map(i => f[i] * a + b[i] * (1 - a)).concat(1);
@@ -669,10 +730,13 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
       }
       return bad;
     });
-    expect(found).toEqual([]);
+    expect(await check()).toEqual([]);
     if (width === 360) await page.keyboard.press('Escape');
     // 通知は入力欄に重ならない
     await page.locator('[data-a=del]').click();
+    await expect(page.locator('#ask')).toBeVisible();
+    expect(await check()).toEqual([]); // 削除の確認画面
+    await confirm(page);
     await expect(page.locator('#toast')).toBeVisible();
     const toast = await page.locator('#toast').boundingBox(), form = await page.locator('#form').boundingBox();
     expect(toast.y + toast.height).toBeLessThanOrEqual(form.y);
@@ -698,6 +762,14 @@ test('キーボードだけで投稿、編集、削除、取り消しができ�
   await page.keyboard.press('Control+Enter');
   await expect(body(page)).toHaveText(['キーで投稿と編集']);
   await tabTo('[data-a=del]');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ask button', { hasText: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ask')).toBeHidden();
+  await expect(page.locator('[data-a=del]')).toBeFocused(); // やめると、元のボタンに戻る
+  await expect(body(page)).toHaveText(['キーで投稿と編集']);
+  await page.keyboard.press('Enter');
+  await tabTo('#ask [value=yes]');
   await page.keyboard.press('Enter');
   await expect(cards(page)).toHaveCount(0);
   await tabTo('#toast button');
