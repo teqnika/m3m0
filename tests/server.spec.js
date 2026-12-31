@@ -254,6 +254,35 @@ test('サインインの期限が切れたらボタンを表示し、サイン�
   await expect(body(page)).toHaveText(['残るメモ', '送れないメモ']);
 });
 
+test('幅の狭い画面では下の表示をメニューに移し、つながらないときだけ入力欄の上に出す', async ({ context }) => {
+  const page = await open(context), net = page.locator('#net');
+  await expect(page.locator('form footer')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 700 });
+  await expect(page.locator('footer')).toBeHidden();
+  await expect(net).toBeHidden();
+  await page.locator('#open').click();
+  await expect(page.locator('#menu #usage')).toBeVisible();
+  await expect(page.locator('#menu #version')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  const login = r => r.fulfill({ status: 302, headers: { location: 'https://login.test/' } });
+  await page.route(`${url}/**`, login);
+  await page.locator('#draft').fill('メモ');
+  await page.locator('#send').click();
+  await expect(net).toHaveText('Signed out Sign in');
+  await page.unroute(`${url}/**`, login);
+  await net.locator('button').click();
+  await expect(page.locator('#usage')).toHaveText('Storage: Server (connected)');
+  await expect(net).toBeHidden();
+  const { port } = new URL(url);
+  await stop('SIGKILL');
+  await expect(net).toHaveText('Offline. Reconnecting…', { timeout: 10000 });
+  await start(port);
+  await expect(net).toBeHidden({ timeout: 10000 });
+  errors = errors.filter(e => !/Failed to load resource|ERR_/.test(e)); // 切断中のエラーは想定どおり
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await expect(page.locator('form footer')).toBeVisible();
+});
+
 test('別のタブでサインインし直すと、再読み込みしなくても元に戻る', async ({ context }) => {
   const page = await open(context);
   const login = r => r.fulfill({ status: 302, headers: { location: 'https://login.test/' } });
@@ -349,6 +378,7 @@ test('360px 幅で、保存先の表示がはみ出さない', async ({ context 
   const page = await open(context);
   await page.setViewportSize({ width: 360, height: 700 });
   await post(page, 'メモ');
+  await page.locator('#open').click(); // footer はメニューの中にある
   expect(await page.evaluate(() => ['main', 'form', 'footer', '#usage'].filter(s => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth; }))).toEqual([]);
 });
 
@@ -502,6 +532,7 @@ test('ユーザーごとにメモを分け、サインイン中のユーザー�
   expect((await postsOf(A)).map(p => [p.x, p.u])).toEqual([['A のメモ', A]]);
   expect((await postsOf(B)).map(p => [p.x, p.u])).toEqual([['B のメモ', B]]);
   await a.setViewportSize({ width: 360, height: 700 });
+  await a.locator('#open').click(); // footer はメニューの中にある
   expect(await a.evaluate(() => ['main', 'form', 'footer', '#who'].filter(s => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth; }))).toEqual([]);
 });
 
