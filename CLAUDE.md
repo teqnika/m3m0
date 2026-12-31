@@ -28,8 +28,8 @@
 
 - CSP はすべての `<script>` を sha256 で許可している。1文字でも変えたら、CSP のハッシュも更新する。更新しないと script が動かない（テストで確かめている）。
 - メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は、localStorage と IndexedDB（`m3m0-settings`）の両方に置き、新しいほうを使う。`file://` では localStorage がまれに空に見え、書いた値も残らないため。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
-- サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。
-- 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
+- サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。画面の script は、どの版でも保存層が用意する `m3m0.memos`（`open`、`put`、`watch`、`save`）だけを通して保存する。
+- 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。HTTP の要求の確認と共通のヘッダは `server/common.js` に置く。`server/` にファイルを足したら、`Dockerfile` と `.dockerignore` にも加える。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
 - AI の要約は `server/summary.js` にまとめ、サーバー版だけで使う（利用者の決定）。Workers 版は `AI` バインディング、Docker 版は REST API で呼ぶ。メモの内容はログに出さない。テストでは本物の Workers AI を呼ばない（`tests/workers-entry.js`）。
 - リンク先のタイトルは `server/titles.js` で取得し、メモとは別の表（`titles`）に置く。本文、バックアップ、競合の判定には影響させない。リンクにする URL の条件は、`m3m0.html` の `INLINE`、`link` と `titles.js` の `links` でそろえる。Docker 版は `server/get.js` で、公開されていないアドレスへの接続を防ぐ。転送先も同じように確かめるので、この確認を通らない `fetch` に替えない。
 - サーバー版に認証はない。利用者が Cloudflare 側でアクセスを制限する（利用者の決定）。Workers 版は、Access が渡すメールアドレス（`ctx.access`）ごとに Durable Object を分ける（利用者の決定）。前からあるメモは名前が `memos` の Durable Object にあり、最初にサインインした人が持ち主になる（利用者の決定）。この名前と `user:メールアドレス` の形を変えると、公開済みのメモを読めなくなる。`compose.yaml` の初期設定では、起動した PC の外に公開しない。

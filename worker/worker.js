@@ -1,19 +1,17 @@
 // m3m0 の Cloudflare Workers 版。メモは Durable Object の SQLite に保存する。
 // 認証は Cloudflare Access に任せる。サインインした人のメールアドレスごとに、メモを別の Durable Object に分ける。
 import { DurableObject } from 'cloudflare:workers';
+import common from '../server/common.js';
 import memos from '../server/memos.js';
+import summary from '../server/summary.js';
 import titles from '../server/titles.js';
 import page from './page.gen.js';
-import summary from '../server/summary.js';
 
-const { SCHEMA, createStore, fail, isObject } = memos;
+const { HEAD, fail, checkHead, parse } = common;
+const { SCHEMA, createStore } = memos;
 const encoder = new TextEncoder();
 const USER = 'm3m0-auth-user'; // Worker から Durable Object に、サインイン中のユーザーを伝えるヘッダ。名前に auth を含むと、Workers Logs がメールアドレスを伏せる
 const LIMIT = 16 * 2 ** 20; // 1回の送信の上限。メモリの上限（128 MB）に収める。画面は大きな復元を分けて送る
-const HEAD = {
-  // no-transform: Cloudflare の機能に HTML を書き換えさせない（書き換えると CSP のハッシュと合わなくなる）
-  'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-};
 const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { ...HEAD, 'Content-Type': 'application/json' } });
 
 async function failed(req, e) {
@@ -27,9 +25,7 @@ async function failed(req, e) {
 }
 
 async function read(req) {
-  // 別のサイトのページからの書き込みを防ぐ。JSON の送信は事前確認が必要になり、許可を返さないため届かない
-  if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) throw fail(415, 'invalid_argument');
-  if (Number(req.headers.get('content-length')) > LIMIT) throw fail(413, 'invalid_argument');
+  checkHead(req.headers.get('content-type'), req.headers.get('content-length'), LIMIT);
   const decoder = new TextDecoder();
   let text = '', size = 0;
   for await (const c of req.body ?? []) {
@@ -37,8 +33,7 @@ async function read(req) {
     if (size > LIMIT) throw fail(413, 'invalid_argument');
     text += decoder.decode(c, { stream: true });
   }
-  try { const v = JSON.parse(text + decoder.decode()); if (isObject(v)) return v; } catch {}
-  throw fail(400, 'invalid_argument');
+  return parse(text + decoder.decode());
 }
 
 // Workers からは、手元のネットワークの中の機器にはつながらない。転送先は titles.js が確かめるため、自動では追わない
