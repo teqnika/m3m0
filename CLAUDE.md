@@ -13,7 +13,7 @@
 ## 守ること
 
 - **単一ファイル:** HTML、CSS、JavaScript を `m3m0.html` に収める。外部ライブラリ、CDN、Web フォントは使わない。サーバー版も npm パッケージを使わず、Node.js と Workers の標準機能だけで作る。`wrangler` は公開とテストにだけ使う。
-- **外部通信なし:** 利用者がリンクを開くとき以外、通信しない。CSP は `default-src 'none'` とし、`connect-src` を加えない。localtaskmgr にある新しい版の自動確認は、この方針と合わないため引き継いでいない。サーバー版だけは、`server/page.js` が画面を作るときに `connect-src 'self'` を加え、自分のサーバーとだけ通信する。同じく `img-src data:` を加え、画面に埋め込んだアイコンだけを許可する。サーバーが外部と通信するのは、投稿された URL のタイトルを取得するとき（利用者の要望）と、利用者が「Summary」を押してその日のメモを Cloudflare Workers AI に送るとき（利用者の決定。自動では送らない）だけにする。
+- **外部通信なし:** 利用者がリンクを開くとき以外、通信しない。CSP は `default-src 'none'` とし、`connect-src` を加えない。`img-src blob:` は、保存した画像の表示にだけ使う。localtaskmgr にある新しい版の自動確認は、この方針と合わないため引き継いでいない。サーバー版だけは、`server/page.js` が画面を作るときに `connect-src 'self'` を加え、自分のサーバーとだけ通信する。同じく `img-src` に `data:` を加え、画面に埋め込んだアイコンだけを許可する。サーバーが外部と通信するのは、投稿された URL のタイトルを取得するとき（利用者の要望）と、利用者が「Summary」を押してその日のメモを Cloudflare Workers AI に送るとき（利用者の決定。自動では送らない）だけにする。
 - **データを失わない:** 公開済みのすべての版のメモ、下書き、バックアップを引き継ぐ。保存の形を変えるときは、旧版のタブと同時に使われる場合も考える。復元は今あるメモを消さない。
 - **安全な表示:** 利用者の入力や読み込んだ値を `innerHTML` に渡すときは、必ず `esc()` を通す。通さずに済むなら `textContent` を使う。
 - **使いやすさ:** 360px 幅で横にはみ出さず、キーボードだけでも操作できること。ライト/ダークとも文字のコントラスト比は 4.5:1 以上とし、色だけで情報を伝えない。
@@ -28,7 +28,9 @@
 
 - CSP はすべての `<script>` を sha256 で許可している。1文字でも変えたら、CSP のハッシュも更新する。更新しないと script が動かない（テストで確かめている）。
 - メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は、localStorage と IndexedDB（`m3m0-settings`）の両方に置き、新しいほうを使う。`file://` では localStorage がまれに空に見え、書いた値も残らないため。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
-- サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。画面の script は、どの版でも保存層が用意する `m3m0.memos`（`open`、`put`、`watch`、`save`）だけを通して保存する。
+- 画像は、画面で縮小した JPEG（大小の2つ）を、メモとは別に保存する。メモは画像の id を `i` に持つ。`<canvas>` で描き直すことで位置情報などを除くため、元のファイルをそのまま保存しない。単体版は別のデータベース `m3m0-images` に置く。`m3m0-memos` の版を上げると、1.18.0 以前のタブがメモを開けなくなるため。どのメモにも使われない画像は、1日後に消す（単体版は `sweep`、サーバー版は `server/memos.js`）。
+- 投稿では画像をメモより先に保存する。復元ではメモを先に入れ、足りない画像だけを足す。バックアップでは画像を1枚1行で最後に並べ、1行ずつ読む。
+- サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`、`addImages`、`image`、`missing`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。画面の script は、どの版でも保存層が用意する `m3m0.memos`（`open`、`put`、`watch`、`save`、`addImages`、`image`）だけを通して保存する。
 - iPhone のホーム画面用の指定とアイコン（`server/icon.png`）は、`server/page.js` がサーバー版の画面にだけ加える。Cloudflare Access の後ろでは、iPhone がアイコンやマニフェストを別のファイルとして読めないことがあるため、画面の中に埋め込む。
 - 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。HTTP の要求の確認と共通のヘッダは `server/common.js` に置く。`server/` にファイルを足したら、`Dockerfile` と `.dockerignore` にも加える。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
 - AI の要約は `server/summary.js` にまとめ、サーバー版だけで使う（利用者の決定）。Workers 版は `AI` バインディング、Docker 版は REST API で呼ぶ。メモの内容はログに出さない。テストでは本物の Workers AI を呼ばない（`tests/workers-entry.js`）。

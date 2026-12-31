@@ -22,7 +22,7 @@ module.exports = function buildPage() {
 <link rel="apple-touch-icon" href="data:image/png;base64,${icon}">`);
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
-  const csp = `default-src 'none'; script-src ${hashes}; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'`;
+  const csp = `default-src 'none'; script-src ${hashes}; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'`;
   const old = html.match(/<meta http-equiv="Content-Security-Policy" content="[^"]+">/);
   if (!old) throw new Error('m3m0.html に CSP がありません');
   once(old[0], `<meta http-equiv="Content-Security-Policy" content="${csp}">`);

@@ -8,7 +8,7 @@ import titles from '../server/titles.js';
 import page from './page.gen.js';
 
 const { HEAD, fail, checkHead, parse } = common;
-const { SCHEMA, createStore } = memos;
+const { SCHEMA, createStore, imagePath } = memos;
 const encoder = new TextEncoder();
 const USER = 'm3m0-auth-user'; // Worker から Durable Object に、サインイン中のユーザーを伝えるヘッダ。名前に auth を含むと、Workers Logs がメールアドレスを伏せる
 const LIMIT = 16 * 2 ** 20; // 1回の送信の上限。メモリの上限（128 MB）に収める。画面は大きな復元を分けて送る
@@ -50,7 +50,7 @@ export class Memos extends DurableObject {
     sql.exec('CREATE TABLE IF NOT EXISTS owner(email TEXT NOT NULL) STRICT');
     this.sql = sql;
     this.store = createStore({
-      rows: (q, ...values) => sql.exec(q, ...values).toArray(),
+      rows: (q, ...values) => sql.exec(q, ...values.map(v => v instanceof Uint8Array ? v.buffer : v)).toArray(),
       transaction: f => ctx.storage.transactionSync(f),
     }, rev => this.send(`data: ${rev}\n\n`));
     this.streams = new Set();
@@ -74,7 +74,10 @@ export class Memos extends DurableObject {
       return v;
     };
     try {
-      switch (`${req.method} ${new URL(req.url).pathname}`) {
+      const { pathname } = new URL(req.url), image = req.method === 'GET' && imagePath(pathname);
+      const bytes = image && this.store.image(image[1], !!image[2]);
+      if (bytes) return new Response(bytes, { headers: { ...HEAD, 'Content-Type': 'image/jpeg' } });
+      switch (`${req.method} ${pathname}`) {
         case 'GET /api/posts': return json(200, { ...this.store.all(), user, ai: !!this.ai }); // ai: 要約を使えるか
         case 'POST /api/posts': {
           const v = await take(), result = this.store.put(v, user);
@@ -82,6 +85,8 @@ export class Memos extends DurableObject {
           return json(200, result);
         }
         case 'POST /api/restore': return json(200, this.store.merge(await take()));
+        case 'GET /api/images': return json(200, this.store.missing());
+        case 'POST /api/images': return json(200, this.store.addImages(await take()));
         case 'POST /api/summary': return json(200, await summary.summarize(this.ai, this.store.day((await take()).day)));
         case 'GET /api/events': return this.events();
       }

@@ -1,5 +1,5 @@
 // 1日分のメモを Cloudflare Workers AI で要約する。Docker 版（server.js）と Workers 版（worker/worker.js）で共通に使う。
-// 利用者が「AI Summary」を押したときだけ呼ぶ
+// 利用者が「AI Summary」を押したときだけ呼ぶ。送るのは文字だけで、画像は送らない
 const { fail } = require('./common.js');
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'; // Workers の無料プランで使えるモデル
@@ -15,7 +15,7 @@ const PROMPT = `You summarize one day of a person's private memos.
 // ai: Workers 版は Workers AI のバインディング、Docker 版は rest() が返すもの
 async function summarize(ai, posts) {
   if (!ai) throw fail(404, 'not_found');
-  const list = posts.filter(p => p.r || !HEADING.test(p.x)).sort((a, b) => a.t - b.t);
+  const list = posts.filter(p => p.x.trim() && (p.r || !HEADING.test(p.x))).sort((a, b) => a.t - b.t);
   if (!list.length) throw fail(400, 'no_memos');
   const at = new Map(list.map(p => [p.id, p.h]));
   const text = list.map(p => `[${p.h}${at.has(p.r) ? `, reply to ${at.get(p.r)}` : ''}]\n${p.x}`).join('\n\n');

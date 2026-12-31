@@ -957,3 +957,210 @@ test('iPhone のホーム画面から開いたときは、共有メニューで�
   await expect(page.locator('#last')).toHaveText('2026-03-10');
   expect((await page.evaluate(() => window.shared)).slice(0, 2)).toEqual(['m3m0-backup-2026-03-10.json', 'application/json']);
 });
+
+/* 画像。実際の写真は使わず、画面の中で描いたものを使う */
+// 左半分が赤、右半分が青の画像
+const picture = (page, w = 400, h = 300, type = 'image/png') => page.evaluate(([w, h, type]) => {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = w; c.height = h;
+  x.fillStyle = '#f00'; x.fillRect(0, 0, w / 2, h); x.fillStyle = '#00f'; x.fillRect(w / 2, 0, w / 2, h);
+  return c.toDataURL(type).split(',')[1];
+}, [w, h, type]).then(s => Buffer.from(s, 'base64'));
+const file = (buffer, name = 'a.png', mimeType = 'image/png') => ({ name, mimeType, buffer });
+async function attach(page, files, button = '[data-add=draft]') {
+  const [c] = await Promise.all([page.waitForEvent('filechooser'), page.locator(button).click()]);
+  await c.setFiles(files);
+  await expect(page.locator('#toast span')).not.toHaveText('Adding images…');
+}
+const shown = l => l.evaluateAll(l => Promise.all(l.map(i => i.decode().then(() => i.naturalWidth)))); // 表示できていることも確かめる
+const tray = page => page.locator('form [data-pics] .pic');
+const pics = page => page.locator('#posts .pics:not([data-pics]) .pic img');
+const imageIds = page => page.evaluate(() => new Promise(ok => {
+  const q = indexedDB.open('m3m0-images');
+  q.onupgradeneeded = () => q.transaction.abort();
+  q.onerror = () => ok([]);
+  q.onsuccess = () => { const r = q.result.transaction('images').objectStore('images').getAllKeys(); r.onsuccess = () => { q.result.close(); ok(r.result); }; };
+}));
+
+test('画像だけのメモと、文章に画像を付けたメモを投稿でき、押すと大きく開く。再読み込み後も残る', async ({ page }) => {
+  await attach(page, [file(await picture(page, 4000, 3000)), file(await picture(page))]);
+  await expect(tray(page)).toHaveCount(2);
+  await tray(page).nth(1).locator('.rm').click();
+  await expect(tray(page).locator('.rm')).toBeFocused();
+  await page.locator('#send').click();
+  await expect(pics(page)).toHaveCount(1);
+  await expect(tray(page)).toHaveCount(0);
+  await expect(page.locator('#send')).toBeDisabled();
+  await page.clock.setFixedTime(at('09:06'));
+  await attach(page, file(await picture(page)));
+  await post(page, '写真つき');
+  await page.reload();
+  await expect(pics(page)).toHaveCount(2);
+  await expect(pics(page).nth(1)).toHaveAttribute('src', /^blob:/);
+  expect(await shown(pics(page))).toEqual([480, 400]);
+  await expect(body(page)).toHaveText(['写真つき']);
+  await page.locator('#posts .pic').first().click();
+  await expect(page.locator('#view p')).toHaveText('');
+  expect(await shown(page.locator('#view img'))).toEqual([2048]);
+  await page.locator('[data-v=size]').click();
+  await expect(page.locator('[data-v=size]')).toHaveAttribute('aria-pressed', 'true');
+  expect((await page.locator('#view img').boundingBox()).width).toBe(2048);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#view')).toBeHidden();
+  await expect(page.locator('#posts .pic').first()).toBeFocused();
+});
+
+test('写真の向きを直し、撮影場所などの情報を残さない', async ({ page }) => {
+  // 右に90度回して表示する指定と、撮影場所の代わりの文字を入れた EXIF
+  const jpg = await picture(page, 400, 300, 'image/jpeg');
+  const tiff = Buffer.concat([Buffer.from('4d4d002a00000008000101120003000000010006000000000000', 'hex'), Buffer.from('GPS-SECRET')]);
+  const exif = Buffer.concat([Buffer.from('Exif\0\0'), tiff]);
+  const size = Buffer.alloc(2); size.writeUInt16BE(exif.length + 2);
+  await attach(page, file(Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xe1]), size, exif, jpg.subarray(2)]), 'a.jpg', 'image/jpeg'));
+  await page.locator('#send').click();
+  await expect(pics(page)).toHaveCount(1);
+  const saved = Buffer.from(JSON.parse((await download(page, '#backup')).text).images[0].data, 'base64');
+  expect(saved.includes('GPS-SECRET')).toBe(false);
+  expect(saved.includes('Exif')).toBe(false);
+  const [w, h, top] = await page.evaluate(async s => {
+    const i = new Image(); i.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))])); await i.decode();
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = i.width; c.height = i.height; x.drawImage(i, 0, 0);
+    return [i.width, i.height, [...x.getImageData(150, 20, 1, 1).data]];
+  }, saved.toString('base64'));
+  expect([w, h]).toEqual([300, 400]);
+  expect(top[0]).toBeGreaterThan(200); // 左にあった赤が上に来る
+});
+
+test('貼り付けとドラッグで、書いている場所に画像を付ける。文字と一緒なら文字を優先する', async ({ page }) => {
+  await post(page, 'メモ');
+  const give = (target, type, data, text = '') => page.evaluate(([target, type, data, text]) => {
+    const d = new DataTransfer();
+    d.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], 'a', { type: 'image/png' }));
+    if (text) d.setData('text/plain', text);
+    const e = type === 'paste' ? new ClipboardEvent(type, { clipboardData: d, bubbles: true, cancelable: true }) : new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true });
+    document.querySelector(target).dispatchEvent(e);
+    return e.defaultPrevented;
+  }, [target, type, data, text]);
+  const png = (await picture(page)).toString('base64');
+  expect(await give('#draft', 'paste', png, 'セル')).toBe(false);
+  expect(await give('#draft', 'paste', png)).toBe(true);
+  await expect(tray(page)).toHaveCount(1);
+  expect(await give('#log', 'dragover', png)).toBe(true);
+  expect(await give('#log', 'drop', png)).toBe(true);
+  await expect(tray(page)).toHaveCount(2);
+  await page.locator('[data-a=edit]').click();
+  await page.locator('#editbox').fill('編集中');
+  await give('#editbox', 'paste', png);
+  await expect(page.locator('.edit .pic')).toHaveCount(1);
+  await expect(page.locator('#editbox')).toHaveValue('編集中');
+  await page.locator('[data-a=ok]').click();
+  await expect(pics(page)).toHaveCount(1);
+  await page.locator('[data-a=reply]').click();
+  await give('#replybox', 'drop', png);
+  await expect(page.locator('.rbox .pic')).toHaveCount(1);
+  await page.locator('[data-a=rsend]').click();
+  await expect(page.locator('.rep .pic')).toHaveCount(1);
+  await expect(tray(page)).toHaveCount(2);
+});
+
+test('画像ではないファイルと、読めない画像を付けない', async ({ page }) => {
+  await attach(page, file(Buffer.from('not an image')));
+  await expect(page.locator('#toast span')).toHaveText('Could not read 1 file. This browser may not support the format.');
+  await expect(tray(page)).toHaveCount(0);
+  await expect(page.locator('#send')).toBeDisabled();
+});
+
+test('1つのメモに付けられる画像は 20 枚まで', async ({ page }) => {
+  await attach(page, Array(21).fill(file(await picture(page, 20, 20))));
+  await expect(page.locator('#toast span')).toHaveText('Up to 20 images per memo');
+  await expect(tray(page)).toHaveCount(20);
+});
+
+test('投稿していない画像も、下書きとして再読み込み後に残る', async ({ page }) => {
+  await attach(page, file(await picture(page)));
+  await expect.poll(async () => (await setting(page, 'm3m0-draft-images'))?.length).toBe(1);
+  await page.reload();
+  await expect(tray(page)).toHaveCount(1);
+  await page.locator('#send').click();
+  await expect(pics(page)).toHaveCount(1);
+  await expect.poll(async () => (await setting(page, 'm3m0-draft-images')).length).toBe(0);
+  await page.reload();
+  await expect(pics(page)).toHaveCount(1);
+  await expect(tray(page)).toHaveCount(0);
+});
+
+test('削除した画像は「Undo」で戻り、1日たつと消える。翌日にコピーした画像は残る', async ({ page }) => {
+  await attach(page, [file(await picture(page)), file(await picture(page))]);
+  await post(page, '写真');
+  await page.locator('[data-a=del]').click();
+  await expect(page.locator('#asktext')).toHaveText('写真 (2 images)');
+  await confirm(page);
+  await expect(cards(page)).toHaveCount(0);
+  await page.locator('#toast button').click();
+  await expect(pics(page)).toHaveCount(2);
+  expect(await shown(pics(page))).toEqual([400, 400]);
+  await page.locator('[data-a=next]').click();
+  await expect(page.locator('#toast span')).toHaveText('Copied to Mar 11');
+  await page.locator('[data-a=edit]').click();
+  await page.locator('.edit .rm').first().click();
+  await page.locator('.edit .rm').first().click();
+  await page.locator('[data-a=ok]').click();
+  await expect(pics(page)).toHaveCount(0);
+  await page.locator('#next').click();
+  await page.locator('[data-a=edit]').click();
+  await page.locator('.edit .rm').first().click();
+  await page.locator('[data-a=ok]').click();
+  await expect(pics(page)).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => new Promise(ok => { const q = indexedDB.open('m3m0-images'); q.onsuccess = () => { const r = q.result.transaction('unused').objectStore('unused').count(); r.onsuccess = () => { q.result.close(); ok(r.result); }; }; }))).toBe(1);
+  expect(await imageIds(page)).toHaveLength(2);
+  await page.clock.setFixedTime(new Date(at('09:06').getTime() + 864e5));
+  await page.reload();
+  await expect.poll(async () => (await imageIds(page)).length).toBe(1);
+  await expect(pics(page)).toHaveCount(1);
+  expect(await shown(pics(page))).toEqual([400]);
+});
+
+test('画像をバックアップから戻せ、途中で切れたファイルは何も復元しない', async ({ page, browser }) => {
+  await attach(page, [file(await picture(page)), file(await picture(page))]);
+  await post(page, '写真');
+  const { text } = await download(page, '#backup');
+  await expect(page.locator('#toast span')).toHaveText('Backed up 1 memo');
+  expect(JSON.parse(text).images).toHaveLength(2); // 全体も正しい JSON
+  await restore(page, text);
+  await expect(page.locator('#toast span')).toHaveText('Nothing to restore');
+  for (const data of [text, JSON.stringify(JSON.parse(text), null, 2)]) { // 別のツールで整形し直したものも読める
+    const context = await browser.newContext(), other = await context.newPage();
+    await other.clock.setFixedTime(at('09:05'));
+    await other.goto(URL_);
+    await restore(other, text.slice(0, -4));
+    await expect(other.locator('#toast span')).toHaveText('Not an m3m0 backup file');
+    await expect(cards(other)).toHaveCount(0);
+    await restore(other, data);
+    await expect(other.locator('#toast span')).toHaveText('Restored 1 memo and 2 images');
+    await expect(pics(other)).toHaveCount(2);
+    expect(await shown(pics(other))).toEqual([400, 400]);
+    await context.close();
+  }
+});
+
+test('書き出す Markdown には、画像の数だけを書く', async ({ page }) => {
+  await attach(page, file(await picture(page)));
+  await page.locator('#send').click();
+  await expect(page.locator('#days i')).toHaveText('Image');
+  await page.clock.setFixedTime(at('09:06'));
+  await attach(page, file(await picture(page)));
+  await post(page, '写真');
+  expect((await download(page, '#save')).text).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\n(1 image)\n\n## 09:06\n\n写真\n\n(1 image)\n');
+});
+
+test('幅の狭い画面でも、画像を付けた入力欄と一覧が横にはみ出さない', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await attach(page, Array(6).fill(file(await picture(page, 20, 20))));
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#log').scrollWidth <= document.querySelector('#log').clientWidth);
+  expect(await fits()).toBe(true);
+  await expect(page.locator('#send')).toBeInViewport();
+  await post(page, '写真');
+  expect(await fits()).toBe(true);
+  await page.locator('[data-a=edit]').click();
+  expect(await fits()).toBe(true);
+});

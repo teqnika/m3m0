@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ClXFuFxmdoxbhB3b/lWXdkOG8r2V+kQdrNSMihGXZi0=' 'sha256-mYUuqoWavik+VzmRPvqyQdPZR2HSx6/prrvWKxo1A8Y='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-BbJcucY+XsjPlS8U8fOluTG76nVSzbmEqUXfWfLvC+E=' 'sha256-cVY4WGWs5HFEyH7pa/OgRII+kTpi6zSBX1AaKkDUcEc='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -134,7 +134,7 @@ article{background:var(--card);border:1px solid var(--rule);border-radius:8px;pa
 article .top{display:flex;flex-wrap:wrap;align-items:center;min-height:40px}
 /* 長いメモを読み進めても、時刻とボタンを上端に残す。返信に進むと、その返信のものに替わる。-16px は #log の上の余白の分 */
 #posts .top{position:sticky;top:-16px;z-index:1;background:var(--card)}
-#posts :is(.body :is(a,button,input),.edit){scroll-margin-top:48px} /* キーボードで移ったときと編集を始めたとき、残した行の下に隠さない */
+#posts :is(.body :is(a,button,input),.pics button,.edit){scroll-margin-top:48px} /* キーボードで移ったときと編集を始めたとき、残した行の下に隠さない */
 time{flex:1 1 auto;font-size:14px;color:var(--sub)}
 time b{font-size:17px;font-weight:400;color:var(--teal);margin-right:8px}
 .act{display:flex;margin-left:auto}
@@ -154,6 +154,26 @@ time b{font-size:17px;font-weight:400;color:var(--teal);margin-right:8px}
 .body pre{margin:6px 0;padding:10px 12px;background:var(--bg);border-radius:6px;overflow-x:auto;font-size:14px;line-height:1.5}
 .body code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}.body :not(pre)>code{background:var(--bg);padding:2px 5px;border-radius:4px}
 .edit textarea{width:100%;min-height:96px;max-height:45vh;resize:vertical;border:1px solid var(--teal);border-radius:6px;background:var(--bg);padding:10px 12px}
+.pics{display:flex;flex-wrap:wrap;gap:8px}
+.body+.pics{margin-top:8px}
+.pic{position:relative;flex:none;width:112px;height:112px;padding:0;border:1px solid var(--rule);border-radius:6px;background:var(--bg);overflow:hidden}
+.pic img{display:block;width:100%;height:100%;object-fit:cover}
+.pic.bad::after{content:"Image not available";position:absolute;inset:0;display:grid;place-items:center;padding:4px;font-size:13px;line-height:1.3;text-align:center;color:var(--sub);background:var(--bg)}
+.pics[data-pics]{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto}.pics[data-pics]:empty{display:none}
+.pics[data-pics] .pic{width:80px;height:80px}
+.pic .rm{position:absolute;top:0;right:0;width:36px;height:36px;border-radius:0 0 0 6px;display:grid;place-items:center;background:#000b;color:#fff}
+.rm svg,.add svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.add{flex:none;width:44px;height:44px;border-radius:6px;display:grid;place-items:center;color:var(--teal)}.add:hover{background:var(--bg)}
+.edit .add{margin-right:auto}
+form .pics{max-width:860px;margin-bottom:6px}
+body.drop .box{outline:3px dashed var(--teal);outline-offset:2px}
+#view{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#000;color:#fff;grid-template-rows:auto minmax(0,1fr)}
+#view[open]{display:grid}
+#view .top{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:4px 8px}
+#view p{flex:1;margin:0;padding-left:8px;font-size:14px}#view .link{color:#fff;padding:0 12px}
+#view .area{position:relative;overflow:auto}
+#view img{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down}
+#view .area.full img{position:static;display:block;width:auto;height:auto;margin:auto}
 .thread{margin:10px 8px 0 0;border-top:1px solid var(--rule)}
 .rep{padding:4px 0 6px 14px;margin-left:2px;border-left:2px solid var(--rule)}
 .rep:first-of-type{margin-top:8px}
@@ -201,12 +221,15 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <p id="net" role="status" hidden></p>
-<div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.18.0 (5c777de)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<div class="pics" data-pics="draft"></div>
+<div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.19.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
 <dialog id="ask" aria-labelledby="asktitle" aria-describedby="asktext askmore"><h2 id="asktitle"></h2><p id="asktext" class="what" lang="ja"></p><p id="askmore"></p><div><button type="button" class="btn" value="" autofocus>Cancel</button><button type="button" class="btn red" value="yes">Delete</button></div></dialog>
+<dialog id="view" aria-label="Image"><div class="top"><p role="status"></p><button type="button" class="link" data-v="size" aria-pressed="false">Actual size</button><button type="button" class="link" data-v="close" autofocus>Close</button></div><div class="area"><img alt="Attached image"></div></dialog>
 <script>
 /* 保存層。メモはこのブラウザの IndexedDB に1投稿1件で保存する。
    サーバー版（server/）では、page.js がこの前に差し込む script が m3m0.store を用意し、保存先をサーバーに替える */
@@ -217,7 +240,11 @@ const ymd=(d=new Date())=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDa
 const str=v=>typeof v==='string',isDay=v=>str(v)&&/^\d{4}-\d\d-\d\d$/.test(v);
 const num=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
 const ver=p=>p.e||p.t; // メモの版。最後に編集した時刻か、投稿した時刻
-m3m0.util={$,p2,ymd,isDay,num,ver}; // 画面の script でも使う
+// 画像と base64 の変換。CSP で通信を禁止しているため、data: の URL を fetch では読めない
+const b64=b=>new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>ng(r.error);r.readAsDataURL(b)});
+const blob=s=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return new Blob([b],{type:'image/jpeg'})};
+const pics=p=>Array.isArray(p.i)?p.i:[]; // メモに付いた画像の id
+m3m0.util={$,p2,ymd,isDay,num,ver,b64,pics}; // 画面の script でも使う
 
 let days={},conn,changed=()=>{}; // changed:読み直した後に、画面へ {日付:{id:メモ}} を渡す
 const req=q=>new Promise((ok,ng)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)});
@@ -228,8 +255,34 @@ const open=()=>conn??=(async()=>{
 })().catch(e=>{conn=null;throw e});
 // strict: ディスクへの書き込み完了を待ってから投稿済みにする
 const tx=async(mode,f)=>{const t=(await open()).transaction('posts',mode,{durability:'strict'}),done=new Promise((ok,ng)=>{t.oncomplete=ok;t.onabort=()=>ng(t.error)});done.catch(()=>{});let r;try{r=await f(t.objectStore('posts'))}catch(e){try{t.abort()}catch{}throw e}await done;return r};
+// 画像は別のデータベースに置く。m3m0-memos の版を上げると、1.18.0 以前のタブがメモを開けなくなるため
+let imageConn;
+const openImages=()=>imageConn??=(async()=>{
+  const q=indexedDB.open('m3m0-images',1);
+  q.onupgradeneeded=()=>{q.result.createObjectStore('images',{keyPath:'id'});q.result.createObjectStore('unused')};
+  const d=await req(q);d.onversionchange=()=>d.close();d.onclose=()=>imageConn=null;return d;
+})().catch(e=>{imageConn=null;throw e});
+const imageTx=async(mode,f)=>{const t=(await openImages()).transaction(['images','unused'],mode,{durability:'strict'}),done=new Promise((ok,ng)=>{t.oncomplete=ok;t.onabort=()=>ng(t.error)});done.catch(()=>{});let r;try{r=await f(t.objectStore('images'),t.objectStore('unused'))}catch(e){try{t.abort()}catch{}throw e}await done;return r};
+const usedIn=all=>new Set(all.flatMap(pics));
+const KEEP=864e5; // どのメモにも使われなくなった画像を残す時間。「Undo」で戻せるように、すぐには消さない
+// 使われていない画像を見つけた時刻を unused に記録し、1日たっても使われていなければ消す。画像を使ったことがなければ、データベースを作らない
+async function sweep(all){
+  if(!imageConn&&!(await indexedDB.databases()).some(d=>d.name==='m3m0-images'))return;
+  const used=usedIn(all),now=Date.now();
+  await imageTx('readwrite',async(s,u)=>{
+    const[ids,marked,times]=await Promise.all([req(s.getAllKeys()),req(u.getAllKeys()),req(u.getAll())]),at=new Map(marked.map((k,i)=>[k,times[i]]));
+    for(const id of ids){
+      if(used.has(id)){if(at.has(id))u.delete(id)}
+      else if(!at.has(id))u.put(now,id);
+      else if(at.get(id)<now-KEEP){s.delete(id);u.delete(id)}
+    }
+  });
+}
 const local={
   open,
+  addImages:list=>imageTx('readwrite',s=>{for(const{id,data,small}of list)s.put({id,data,small})}),
+  image:async(id,small)=>{const r=await imageTx('readonly',s=>req(s.get(id)));if(!r)throw{code:'not_found'};return small?r.small:r.data},
+  missing:async()=>{const used=usedIn(await local.all());if(!used.size)return[];const ids=new Set(await imageTx('readonly',s=>req(s.getAllKeys())));return[...used].filter(id=>!ids.has(id))},
   all:()=>tx('readonly',s=>req(s.getAll())),
   put:(day,posts)=>tx('readwrite',s=>{for(const[id,p]of Object.entries(posts))p?s.put({...p,id,day}):s.delete(id)}),
   // 今あるメモは消さない。同じメモは、あとから編集されたほうを残す
@@ -241,7 +294,7 @@ async function load(){
   for(const{id,day,...p}of all)(out[day]??={date:day,posts:{}}).posts[id]=p;
   days=out;
   changed(Object.fromEntries(Object.entries(days).filter(([k])=>isDay(k)).map(([k,d])=>[k,d.posts])));
-  showUsage();
+  if(store===local)sweep(all).catch(()=>{}).then(showUsage);
 }
 // ブラウザの集計値。file:// では、同じプロファイルで開いた他の HTML ファイルの分も含む。
 // quota は実際の空き容量を表さない（Chromium では使用量 + 10 GiB の固定値）ため、表示しない
@@ -256,13 +309,14 @@ async function showUsage(){
 const reload=()=>load().catch(()=>{});
 let bus;try{bus=new BroadcastChannel('m3m0');bus.onmessage=reload}catch{}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
+const failed=e=>{console.warn('m3m0:',e);throw{code:str(e?.code)?e.code:e?.name==='QuotaExceededError'?'quota_exceeded':'unavailable'}};
+const addImages=list=>store.addImages(list).catch(failed);
 async function put(day,posts){
-  try{await store.put(day,posts);await load()}
-  catch(e){console.warn('m3m0:',e);throw{code:str(e?.code)?e.code:e?.name==='QuotaExceededError'?'quota_exceeded':'unavailable'}}
+  try{await store.put(day,posts);await load()}catch(e){failed(e)}
   bus?.postMessage(1);
 }
-async function save(filename,data){
-  const f=new File([data],filename,{type:filename.endsWith('.json')?'application/json':'text/markdown'});
+async function save(filename,...data){
+  const f=new File(data,filename,{type:filename.endsWith('.json')?'application/json':'text/markdown'});
   // iPhone のホーム画面から開いたときは、ダウンロードすると元の画面に戻れなくなることがあるため、共有メニューから保存する
   if(navigator.standalone&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]});
   const a=document.createElement('a');a.href=URL.createObjectURL(f);
@@ -278,25 +332,73 @@ const setStamp=v=>{
   m3m0.write(s=>s.put(v,stampKey)).catch(()=>{});
 };
 const total=()=>Object.values(days).reduce((n,d)=>n+Object.keys(d.posts).length,0);
+// 画像は1枚を1行にして最後に並べる。全体を1つの文字列にすると、画像が多いとき、作るのも読むのも文字列の長さの上限を超えるため
+const IMAGES='"images":[';
+let backing=false;
+async function makeBackup(){
+  const all=Object.values(days).flatMap(d=>Object.values(d.posts)),ids=[...usedIn(all)],lines=[];let lost=0;
+  const head=JSON.stringify({app:'m3m0',version:1,saved:new Date().toISOString(),days},null,1);
+  for(const[n,id]of ids.entries()){
+    if(n%5===0)m3m0.toast(`Preparing backup… ${n} / ${num(ids.length,'image')}`);
+    try{lines.push(new Blob([lines.length?',\n':'',JSON.stringify({id,data:await b64(await store.image(id)),small:await b64(await store.image(id,true))})]))}
+    catch(e){if(e?.code!=='not_found')throw e;lost++}
+  }
+  return{n:all.length,lost,parts:lines.length?[head.slice(0,-2),`,\n${IMAGES}\n`,...lines,'\n]}']:[head]};
+}
 $('backup').onclick=async()=>{
   const day=ymd();
   if(!total())return m3m0.toast('No memos yet');
-  try{await save(`m3m0-backup-${day}.json`,JSON.stringify({app:'m3m0',version:1,saved:new Date().toISOString(),days},null,1))}
-  catch(e){if(e?.name!=='AbortError')m3m0.toast('Could not save the backup');return} // AbortError: 共有メニューを閉じた
-  setStamp(day);m3m0.toast(`Backed up ${num(total(),'memo')}`);
+  if(backing)return;backing=true;
+  const failed=()=>m3m0.toast('Could not save the backup');
+  let b;try{b=await makeBackup()}catch(e){console.warn('m3m0:',e);return failed()}finally{backing=false}
+  const write=async again=>{
+    try{await save(`m3m0-backup-${day}.json`,...b.parts)}
+    catch(e){
+      if(e?.name==='AbortError')return m3m0.toast('Backup canceled'); // 共有メニューを閉じた
+      // 画像を集める間に時間がたつと、iPhone は共有メニューを開かない。もう一度押してもらう
+      return e?.name==='NotAllowedError'&&!again?m3m0.toast('Backup is ready',()=>write(true),'Save'):failed();
+    }
+    setStamp(day);m3m0.toast(`Backed up ${num(b.n,'memo')}${b.lost?`. ${num(b.lost,'image')} not found`:''}`);
+  };
+  write();
 };
-const int=v=>Number.isSafeInteger(v)&&v>=0,isId=v=>str(v)&&/^[\w-]{1,64}$/.test(v),isUser=v=>str(v)&&v.length<=320;
+const int=v=>Number.isSafeInteger(v)&&v>=0,isId=v=>str(v)&&/^[\w-]{1,64}$/.test(v),isUser=v=>str(v)&&v.length<=320,isImages=v=>Array.isArray(v)&&v.length<=20&&v.every(isId);
 const optional=(v,ok)=>v==null||ok(v);
 // server/memos.js の clean と条件を合わせる
-const valid=p=>str(p.x)&&int(p.t)&&/^\d\d:\d\d$/.test(p.h)&&optional(p.d,isDay)&&optional(p.e,int)&&optional(p.r,isId)&&optional(p.u,isUser);
+const valid=p=>str(p.x)&&int(p.t)&&/^\d\d:\d\d$/.test(p.h)&&optional(p.d,isDay)&&optional(p.e,int)&&optional(p.r,isId)&&optional(p.u,isUser)&&optional(p.i,isImages);
+async function*linesOf(f){
+  const r=f.stream().pipeThrough(new TextDecoderStream()).getReader();let rest='';
+  for(;;){
+    const{done,value}=await r.read();if(done)break;
+    rest+=value;if(value.includes('\n')){const l=rest.split('\n');rest=l.pop();yield*l}
+  }
+  yield rest;
+}
+const isJpeg=(v,max)=>str(v)&&v.length<=max*4/3+4&&/^\/9j\/[A-Za-z0-9+/]+=*$/.test(v); // 上限は server/memos.js と合わせる
+// 1行ずつ読み、画像は1枚ずつ take に渡す。画像より前の部分を返す。別のツールで整形し直したファイルは、全体をまとめて読む
+async function readBackup(f,take=()=>{}){
+  const head=[];let inside=false,end=false;
+  const image=i=>{if(!isId(i?.id)||!isJpeg(i.data,5e6)||!isJpeg(i.small,5e5))throw 0;return take(i)};
+  for await(const l of linesOf(f)){
+    if(!inside){if(l===IMAGES)inside=true;else head.push(l)}
+    else if(end){if(l.trim())throw 0}
+    else if(l===']}')end=true;
+    else await image(JSON.parse(l.replace(/,$/,'')));
+  }
+  if(inside&&!end)throw 0; // 途中で切れたファイル
+  const j=JSON.parse(inside?head.join('\n').replace(/,$/,'}'):head.join('\n'));
+  if(!inside)for(const i of j?.images||[])await image(i);
+  return j;
+}
 // バックアップの中のメモを一覧にする。1件でも正しくなければ、エラーにする
-function parseBackup(text){
-  const j=JSON.parse(text),list=[];if(j?.app!=='m3m0')throw 0;
+function memosIn(j){
+  const list=[];if(j?.app!=='m3m0')throw 0;
   for(const[day,d]of Object.entries(j.days))for(const[id,p]of Object.entries(d.posts)){
     if(!p)continue;
     if(!isDay(day)||!isId(id)||!valid(p))throw 0;
     const o={id,day,t:p.t,h:p.h,d:p.d||day,x:p.x};
     for(const k of['e','r','u'])if(p[k])o[k]=p[k];
+    if(pics(p).length)o.i=p.i;
     list.push(o);
   }
   return list;
@@ -304,11 +406,20 @@ function parseBackup(text){
 $('restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   let list;
-  try{list=parseBackup(await f.text())}catch{return m3m0.toast('Not an m3m0 backup file')}
+  try{list=memosIn(await readBackup(f))}catch{return m3m0.toast('Not an m3m0 backup file')}
   try{
-    const n=await store.merge(list);
-    await load();bus?.postMessage(1);m3m0.toast(n?`Restored ${num(n,'memo')}`:'Nothing to restore');
-  }catch(e){console.warn('m3m0:',e);m3m0.toast('Could not restore')}
+    // 先にメモを入れ、足りない画像だけを足す。途中で失敗しても、もう一度復元すれば残りが入る
+    const n=await store.merge(list),need=new Set(list.some(p=>p.i)?await store.missing():[]);let m=0;
+    if(need.size)await readBackup(f,async i=>{
+      if(!need.delete(i.id))return;
+      if(m%5===0)m3m0.toast(`Restoring images… ${m}`);
+      await store.addImages([{id:i.id,data:blob(i.data),small:blob(i.small)}]);m++;
+    });
+    if(m)await store.imagesDone?.();
+    await load();bus?.postMessage(1);
+    const done=[n&&num(n,'memo'),m&&num(m,'image')].filter(Boolean).join(' and ');
+    m3m0.toast(done?`Restored ${done}`:'Nothing to restore');
+  }catch(e){console.warn('m3m0:',e);reload();m3m0.toast('Could not restore everything. Try again.')}
 };
 try{stamp=localStorage.getItem(stampKey)||''}catch{}showStamp();showUsage();
 m3m0.read(stampKey).then(v=>{v=v||'';if(v>stamp)setStamp(v);else if(stamp>v)setStamp(stamp)}).catch(()=>{});
@@ -316,13 +427,13 @@ m3m0.read(stampKey).then(v=>{v=v||'';if(v>stamp)setStamp(v);else if(stamp>v)setS
 store.watch?.(reload);
 
 // 画面から使う入口。open:保存できるかを確かめる、watch:今のメモと、その後の変更を f に渡す（最初に読めなければ ng を呼ぶ）
-m3m0.memos={open:async()=>{await store.open?.()},put,watch(f,ng){changed=f;load().catch(ng)},save};
+m3m0.memos={open:async()=>{await store.open?.()},put,watch(f,ng){changed=f;load().catch(ng)},save,addImages,image:(id,small)=>store.image(id,small)};
 if(store===local)navigator.storage?.persist?.().catch(()=>{}); // 空き容量不足のときに自動で消されにくくする
 }
 </script>
 <script>
 {
-const{$,p2,ymd,isDay,num,ver}=m3m0.util,{memos}=m3m0;
+const{$,p2,ymd,isDay,num,ver,pics}=m3m0.util,{memos}=m3m0;
 const W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
@@ -344,7 +455,16 @@ const keys=()=>Object.keys(days).filter(k=>list(k).length).sort();
 /* 保存。投稿単位で書くので、別の端末の同時投稿を上書きしない。前の保存が終わってから、次を始める */
 let queue=Promise.resolve();
 function putAll(k,posts){
-  const r=queue.then(()=>{if(!writable)throw{code:'unavailable'};return memos.put(k,posts)});
+  const r=queue.then(async()=>{
+    if(!writable)throw{code:'unavailable'};
+    const add=[...new Set(Object.values(posts).flatMap(p=>p?pics(p):[]))].filter(id=>fresh.has(id));
+    if(add.length){ // 画像を先に保存する。画像のないメモを残さないため
+      const t='Saving images…';toast(t,null,'',true);
+      try{await memos.addImages(add.map(id=>({id,...fresh.get(id)})))}finally{if($('toast').firstChild.textContent===t)$('toast').hidden=true}
+    }
+    await memos.put(k,posts);
+    for(const id of add)fresh.delete(id);
+  });
   queue=r.catch(()=>{});return r;
 }
 const put=(k,id,post)=>putAll(k,{[id]:post});
@@ -359,6 +479,65 @@ const ERROR={
 };
 const failed=e=>note(ERROR[e?.code]||'Could not save. Reload the page and try again. Your text will be kept.');
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
+
+/* 画像。縮小した JPEG を、メモとは別に保存する。メモは画像の id を i に持つ */
+const fresh=new Map(),urls=new Map(); // fresh:まだ保存していない画像 {data, small}、urls:小さい画像の表示用の URL
+const MAX=20; // 1つのメモに付けられる数。server/memos.js と合わせる
+let draftPics=[],replyPics={},adding=0; // 入力欄の画像、返信の下書きの画像（親の id ごと）、読み込み中の数
+// 書いている場所（draft、edit:id、reply:id）の画像の一覧。編集をやめた後なら null
+const picsOf=to=>{const[kind,id]=to.split(':');return kind==='draft'?draftPics:kind==='edit'?edit?.id===id?edit.i:null:replyPics[id]??=[]};
+const X='M6 6l12 12M18 6L6 18',PICTURE='M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01';
+const picImg=id=>`<img data-pic="${esc(id)}" alt=""${urls.has(id)?` src="${urls.get(id)}"`:''}>`;
+const gallery=p=>{const l=pics(p);return l.length?`<div class="pics">${l.map((id,i)=>`<button type="button" class="pic" data-view="${esc(id)}" aria-label="Open image ${i+1} of ${l.length}">${picImg(id)}</button>`).join('')}</div>`:''};
+const tray=to=>(picsOf(to)||[]).map((id,i)=>`<span class="pic">${picImg(id)}<button type="button" class="rm" data-rm="${esc(id)}" aria-label="Remove image ${i+1}" title="Remove">${icon(X)}</button></span>`).join('');
+const trayBox=to=>[...document.querySelectorAll('[data-pics]')].find(e=>e.dataset.pics===to);
+function drawTray(to){const e=trayBox(to);if(e){e.innerHTML=tray(to);showPics()}if(to==='draft')grow()}
+// 見える位置に来た画像だけを読み込む。読めなかった画像は、次に描き直したときにもう一度試す
+const seeing=new IntersectionObserver(l=>{for(const{isIntersecting,target:e}of l)if(isIntersecting){seeing.unobserve(e);showPic(e)}});
+const showPics=()=>document.querySelectorAll('img[data-pic]:not([src])').forEach(i=>seeing.observe(i.parentNode));
+async function showPic(e){
+  const i=e.querySelector('img'),id=i.dataset.pic;
+  try{if(!urls.has(id)){const b=await memos.image(id,true);if(!urls.has(id))urls.set(id,URL.createObjectURL(b))}i.src=urls.get(id);e.classList.remove('bad')}
+  catch{e.classList.add('bad')}
+}
+// 面積で縮小する。縦に長いスクリーンショットの文字も、なるべく読めるようにするため。描き直すので、撮影場所などの情報は残らない
+function shrink(img,area,quality){
+  const w=img.naturalWidth,h=img.naturalHeight,r=Math.min(1,Math.sqrt(area/(w*h)),8192/Math.max(w,h)),c=document.createElement('canvas'),x=c.getContext('2d');
+  c.width=Math.max(1,Math.round(w*r));c.height=Math.max(1,Math.round(h*r));
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height); // JPEG は透明を持てない
+  x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);
+  return new Promise((ok,ng)=>c.toBlob(b=>b?.type==='image/jpeg'?ok(b):ng(new Error('No JPEG')),'image/jpeg',quality));
+}
+async function makePic(file){
+  const u=URL.createObjectURL(file),img=new Image();
+  try{
+    img.src=u;await img.decode(); // <img> で読むと、写真の向きが反映される
+    const data=await shrink(img,2048*1536,.85),small=await shrink(img,480*360,.8);
+    const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    fresh.set(id,{data,small});urls.set(id,URL.createObjectURL(small));return id;
+  }finally{URL.revokeObjectURL(u)}
+}
+async function addPics(to,files){
+  if(!files.length)return;
+  adding++;grow();let bad=0,full=false;
+  try{
+    await picsLoaded;
+    toast('Adding images…',null,'',true);
+    for(const f of files){
+      if(!picsOf(to))break;
+      if(picsOf(to).length>=MAX){full=true;break}
+      try{const id=await makePic(f);picsOf(to)?.push(id);drawTray(to);if(to==='draft')keepPics()}catch(e){console.warn('m3m0:',e);bad++}
+    }
+  }finally{adding--;grow()}
+  toast(full?`Up to ${MAX} images per memo`:bad?`Could not read ${num(bad,'file')}. This browser may not support the format.`:'Images added');
+}
+/* 入力欄の画像も、文章の下書きと同じく再読み込みの後に残す。iPhone では、カメラを使う間にページが読み直されることがある */
+const DRAFTPICS='m3m0-draft-images';
+const keepPics=()=>m3m0.write(s=>s.put(draftPics.filter(id=>fresh.has(id)).map(id=>({id,...fresh.get(id)})),DRAFTPICS)).catch(()=>{});
+const picsLoaded=m3m0.read(DRAFTPICS).then(l=>{
+  for(const{id,data,small}of l||[]){fresh.set(id,{data,small});urls.set(id,URL.createObjectURL(small));draftPics.push(id)}
+  if(l?.length)drawTray('draft');
+}).catch(()=>{});
 
 /* 表示 */
 const titleOf=u=>m3m0.store?.title?.(u)||''; // リンク先のタイトル。サーバー版だけが持つ
@@ -427,12 +606,12 @@ const late=p=>p.d&&p.d!==p.k?(p.r?'':'Added ')+md(p.d):''; // 後の日に書き
 // 投稿者。サインイン中のユーザーと違うときだけ表示する（ほかの人のバックアップを復元したとき）
 const by=p=>p.u&&m3m0.store?.user&&p.u!==m3m0.store.user?`By ${p.u}`:'';
 // 編集と返信の入力欄。ok と cancel は、ボタンの data-a
-const editor=({id,label,x,ok,name,cancel,attr='',cls=''})=>`<div class="edit${cls}"><textarea id="${id}" lang="ja" aria-label="${label}"${attr}>\n${esc(x)}</textarea><div><button class="btn" data-a="${cancel}">Cancel</button><button class="btn on" data-a="${ok}">${name}</button></div></div>`;
+const editor=({id,label,x,to,ok,name,cancel,attr='',cls=''})=>`<div class="edit${cls}"><textarea id="${id}" lang="ja" aria-label="${label}"${attr}>\n${esc(x)}</textarea><div class="pics" data-pics="${esc(to)}">${tray(to)}</div><div><button type="button" class="add" data-add="${esc(to)}" aria-label="Add images" title="Add images">${icon(PICTURE)}</button><button class="btn" data-a="${cancel}">Cancel</button><button class="btn on" data-a="${ok}">${name}</button></div></div>`;
 function item(p){
   const editing=edit?.id===p.id,info=[late(p),p.e?'Edited':'',by(p)].filter(Boolean).join(' · ');
   const buttons=editing?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`;
   return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc(info)}</time>${buttons}</div>`
-    +(editing?editor({id:'editbox',label:'Edit memo',x:edit.x,ok:'ok',name:'Save',cancel:'cancel'}):`<div class="body" lang="ja">${body(p.x)}</div>`);
+    +(editing?editor({id:'editbox',to:'edit:'+p.id,label:'Edit memo',x:edit.x,ok:'ok',name:'Save',cancel:'cancel'}):(p.x||!pics(p).length?`<div class="body" lang="ja">${body(p.x)}</div>`:'')+gallery(p));
 }
 function replies(p){ // 返信が4つ以上あれば、最後の2つだけを出す。編集中の返信は隠さない
   const n=p.re.length,fold=n>3&&!shown.has(p.id)&&!p.re.some(c=>c.id===edit?.id);
@@ -443,8 +622,8 @@ function replies(p){ // 返信が4つ以上あれば、最後の2つだけを出
 function card(p){
   const a=document.createElement('article');a.dataset.id=p.id;a.dataset.k=p.k;
   a.innerHTML=`<div>${item(p)}</div>`+replies(p)+(reply===p.id
-    ?editor({id:'replybox',label:'New reply',x:rd[p.id]||'',ok:'rsend',name:'Reply',cancel:'rcancel',attr:' placeholder="Write a reply"',cls:' rbox'})
-    :`<button class="link" data-a="reply">Reply${rd[p.id]?' (draft)':''}</button>`);
+    ?editor({id:'replybox',to:'reply:'+p.id,label:'New reply',x:rd[p.id]||'',ok:'rsend',name:'Reply',cancel:'rcancel',attr:' placeholder="Write a reply"',cls:' rbox'})
+    :`<button class="link" data-a="reply">Reply${rd[p.id]||replyPics[p.id]?.length?' (draft)':''}</button>`);
   return a;
 }
 function dayHead(k){
@@ -458,7 +637,7 @@ function search({on,text}){
   return keys().reverse().flatMap(d=>{const h=threads(d).filter(hit);return h.length?[{head:d},...h]:[]});
 }
 // 表示が変わる値をまとめたもの。同じなら、カードを作り直さない
-const signature=p=>JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,titlesIn(c.x),c.e||0,by(c),edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
+const signature=p=>JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,pics(c),titlesIn(c.x),c.e||0,by(c),edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
 let seen='';
 function drawPosts(force){ // force:手元の操作による再描画。それ以外は入力中のカードを作り直さない
   const cond=query(),{q}=cond,k=cur(),log=$('log'),box=$('posts');
@@ -485,15 +664,17 @@ function drawPosts(force){ // force:手元の操作による再描画。それ�
   $('copy').disabled=$('save').disabled=!!q||!n;drawSum();
   $('all').disabled=!keys().length;
   $('draft').placeholder=k===today?'Memo for today':`Add to ${md(k)}`;
+  showPics();
   if(stick)log.scrollTop=q?0:log.scrollHeight;
   seen=view;
 }
+const headline=p=>p?p.x.split('\n')[0]||(!p.x&&pics(p).length?'Image':''):''; // 日付の一覧に出す1行
 function drawDays(){
   const ks=[...new Set([...keys(),today,cur()])].sort().reverse();let m='',o='';
   for(const k of ks){
     const l=threads(k),mm=k.slice(0,7);
     if(mm!==m){m=mm;o+=`<h2>${M[k.slice(5,7)-1]} ${k.slice(0,4)}</h2>`}
-    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)}, ${num(l.length,'memo')}"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'Today':l.length?num(l.length,'memo'):''}<i lang="ja">${esc((l.find(p=>!isSum(p))||l[0])?.x.split('\n')[0]||'')}</i></span></button>`;
+    o+=`<button data-day="${esc(k)}"${k===cur()?' aria-current="date"':''} aria-label="${md(k)}, ${num(l.length,'memo')}"><b class="num">${Number(k.slice(8))}</b><span>${k===today?'Today':l.length?num(l.length,'memo'):''}<i lang="ja">${esc(headline(l.find(p=>!isSum(p))||l[0]))}</i></span></button>`;
   }
   const n=$('days'),f=n.contains(document.activeElement)&&document.activeElement.dataset.day;
   if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
@@ -512,8 +693,8 @@ const split=x=>{
 };
 function memoMd(p,i){ // i:スレッドの中の順番。0 は親のメモ
   if(isSum(p))return`${SUMMARY}\n\n${p.x.split('\n').slice(1).join('\n').trimStart()}\n`;
-  const[title,x]=split(p.x),l=late(p);
-  return`${i?'###':'##'} ${p.h}${l?` (${l})`:''}${title}\n\n${x}\n`;
+  const[title,x]=split(p.x),l=late(p),n=pics(p).length;
+  return`${i?'###':'##'} ${p.h}${l?` (${l})`:''}${title}\n\n${[x,n&&`(${num(n,'image')})`].filter(Boolean).join('\n\n')}\n`; // 画像は、数だけを書く
 }
 const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map(memoMd)).join('\n');
 async function save(filename,data){
@@ -523,10 +704,11 @@ async function save(filename,data){
 // http:// で開いたサーバー版では navigator.clipboard を使えないため、以前からの方法でコピーする
 function copyOld(t){const f=document.activeElement,e=document.createElement('textarea');e.value=t;e.style.position='fixed';document.body.append(e);e.select();let ok=false;try{ok=document.execCommand('copy')}catch{}e.remove();f?.focus();return ok}
 async function clip(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast(copyOld(t)?'Copied':'Could not copy')}}
-function toast(t,undo){
+// undo があれば、押すと undo を呼ぶボタン（name）を付ける。keep なら、次の通知まで消さない
+function toast(t,undo,name='Undo',keep=name!=='Undo'){
   const e=$('toast'),hide=()=>e.hidden=true;
-  e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.onclick=()=>{hide();undo?.()};
-  e.hidden=false;clearTimeout(toastT);toastT=setTimeout(hide,undo?8000:3000);
+  e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.lastChild.textContent=name;e.lastChild.onclick=()=>{hide();undo?.()};
+  e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(hide,undo?8000:3000);
 }
 const undoing=(k,posts)=>()=>putAll(k,posts).then(()=>drawPosts(true)).catch(failed); // 「Undo」で posts の内容に戻す
 
@@ -536,7 +718,7 @@ const SUMERR={ai_limit:'The free daily AI limit is used up. It resets at 00:00 U
 function drawSum(){
   const k=cur(),s=sums.get(k),q=!!$('q').value.trim(),e=$('summary'),b=e.querySelector('.body');
   $('sum').hidden=!m3m0.store?.ai;
-  $('sum').disabled=q||!list(k).length||!!s&&!s.text&&!s.msg;
+  $('sum').disabled=q||!list(k).some(p=>p.x.trim())||!!s&&!s.text&&!s.msg;
   e.hidden=q||!s;if(e.hidden)return;
   const p=e.querySelector('[role=status]'),t=s.text?'':s.msg||'Summarizing…';if(p.textContent!==t)p.textContent=t;
   if(b.dataset.x!==(s.text||'')){b.dataset.x=s.text||'';b.innerHTML=s.text?body(s.text):'';b.querySelectorAll('input').forEach(i=>i.disabled=true)}
@@ -600,20 +782,21 @@ async function loadDraft(){
 }
 
 /* 操作 */
-const grow=()=>{const d=$('draft');d.style.height='44px';d.style.height=Math.max(44,d.scrollHeight)+'px';$('send').disabled=!d.value.trim()||!writable};
+const grow=()=>{const d=$('draft');d.style.height='44px';d.style.height=Math.max(44,d.scrollHeight)+'px';$('send').disabled=!d.value.trim()&&!draftPics.length||!writable||adding>0};
 const setDraft=v=>{$('draft').value=v;keepDraft(v);grow()};
 const newId=n=>n.getTime().toString(36)+Math.random().toString(36).slice(2,6);
 async function send(){
-  const x=$('draft').value.trimEnd();if(!x.trim()||!writable)return;
+  const x=$('draft').value.trimEnd(),l=draftPics;if(!x.trim()&&!l.length||!writable||adding)return;
+  if(l.length>MAX)return toast(`Up to ${MAX} images per memo`);
   tick();
   const n=new Date(),k=cur();
-  setDraft('');note('');if($('q').value){$('q').value='';draw()}
+  draftPics=[];setDraft('');drawTray('draft');note('');if($('q').value){$('q').value='';draw()}
   $('log').scrollTop=$('log').scrollHeight;
-  try{await put(k,newId(n),{...now(n),x});$('log').scrollTop=$('log').scrollHeight}
-  catch(e){const typed=$('draft').value;setDraft(typed?x+'\n'+typed:x);failed(e)}
+  try{await put(k,newId(n),{...now(n),x,...(l.length&&{i:l})});if(l.length)keepPics();$('log').scrollTop=$('log').scrollHeight}
+  catch(e){draftPics=[...l,...draftPics];drawTray('draft');const typed=$('draft').value;setDraft([x,typed].filter(Boolean).join('\n'));failed(e)}
 }
 const strip=({id,k,...p})=>p;
-async function change(p,x){try{await put(p.k,p.id,{...strip(p),x,e:Date.now()});note('');return true}catch(e){failed(e);return false}}
+async function change(p,x,l=pics(p)){try{const{i:_,...o}=strip(p);await put(p.k,p.id,{...o,x,e:Date.now(),...(l.length&&{i:l})});note('');return true}catch(e){failed(e);return false}}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('draft').oninput=()=>{keepDraft($('draft').value);grow()};
 const combo=e=>e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing;
@@ -635,6 +818,50 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag]');if(!b)return;
   $('q').value=b.ariaPressed==='true'?'':'#'+b.dataset.tag;$('q').oninput();
 });
+/* 画像の追加。ボタン、貼り付け、ドラッグのどれでも、書いている場所に付ける */
+let addTo='draft';
+const boxOf=e=>e.closest?.('.edit')?.querySelector('[data-pics]').dataset.pics||'draft';
+const isPic=f=>f.type.startsWith('image/')||/\.hei[cf]$/i.test(f.name); // Windows の Chrome は、HEIC の種類を返さない
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-add],[data-rm],[data-view]');if(!b)return;
+  if(b.dataset.add){addTo=b.dataset.add;$('file').click()}
+  else if(b.dataset.view)view(b.dataset.view);
+  else{
+    const box=b.closest('[data-pics]'),to=box.dataset.pics,l=picsOf(to),n=l?.indexOf(b.dataset.rm);if(!(n>=0))return;
+    l.splice(n,1);drawTray(to);if(to==='draft')keepPics();
+    (box.querySelectorAll('.rm')[Math.min(n,l.length-1)]||box.parentNode.querySelector('[data-add]')).focus();
+  }
+});
+$('file').onchange=e=>{const l=[...e.target.files];e.target.value='';addPics(addTo,l)};
+document.addEventListener('paste',e=>{
+  const l=[...e.clipboardData.files].filter(isPic);
+  if(!l.length||e.clipboardData.getData('text/plain')||document.querySelector('dialog[open]'))return; // 表計算ソフトなどは文字と一緒に画像も渡すため、文字を優先する
+  e.preventDefault();addPics(boxOf(e.target),l);
+});
+const dropping=e=>e.dataTransfer?.types.includes('Files')&&!e.target.matches?.('input[type=file]');
+document.addEventListener('dragover',e=>{if(dropping(e)){e.preventDefault();document.body.classList.add('drop')}});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drop')});
+document.addEventListener('drop',e=>{
+  document.body.classList.remove('drop');if(!dropping(e))return;
+  e.preventDefault();if(document.querySelector('dialog[open]'))return; // 止めないと、ブラウザがそのファイルを開いてしまう
+  const l=[...e.dataTransfer.files].filter(isPic);
+  if(l.length)addPics(boxOf(e.target),l);else toast('Only images can be added');
+});
+/* 画像を大きく表示する。読み込むまでは、小さい画像を表示する */
+let viewing='';
+async function view(id){
+  const d=$('view'),i=d.querySelector('img'),p=d.querySelector('p');
+  viewing=id;p.textContent='Loading…';if(urls.has(id))i.src=urls.get(id);
+  viewSize(false);d.showModal();
+  let u;
+  try{u=URL.createObjectURL(await memos.image(id))}catch(e){if(viewing===id)p.textContent=e?.code==='signed_out'?'Your sign-in has expired.':'Image not available';return}
+  if(viewing!==id)return URL.revokeObjectURL(u);
+  i.src=u;p.textContent='';
+  d.addEventListener('close',()=>URL.revokeObjectURL(u),{once:true});
+}
+function viewSize(full){$('view').querySelector('.area').classList.toggle('full',full);$('view').querySelector('[data-v=size]').ariaPressed=full}
+$('view').onclick=e=>{const v=e.target.dataset.v;if(v==='close')$('view').close();if(v==='size')viewSize(e.target.ariaPressed!=='true')};
+$('view').addEventListener('close',()=>{viewing='';$('view').querySelector('img').removeAttribute('src')});
 $('copy').onclick=()=>clip(toMd(cur()));
 $('save').onclick=()=>save(`${cur()}.md`,toMd(cur()));
 $('all').onclick=()=>save(`m3m0-all-${today}.md`,keys().map(toMd).join('\n---\n\n'));
@@ -653,7 +880,7 @@ $('ask').onclick=e=>{const b=e.target.closest('button');if(b)$('ask').close(b.va
 function ask(all,changed){
   const d=$('ask'),n=all.length-1;
   $('asktitle').textContent=all[0].r?'Delete this reply?':n?`Delete this memo and ${num(n,'reply','replies')}?`:'Delete this memo?';
-  $('asktext').textContent=all[0].x.trim().slice(0,300);
+  $('asktext').textContent=[all[0].x.trim().slice(0,300),pics(all[0]).length&&`(${num(pics(all[0]).length,'image')})`].filter(Boolean).join(' ');
   $('askmore').textContent=changed?'This was changed in another tab or device. Check it again before you delete it.':'';$('askmore').hidden=!changed;
   return new Promise(done=>{d.returnValue='';d.onclose=()=>{if(!d.open)done(d.returnValue==='yes')};d.showModal()}); // close は遅れて届くため、前の確認の分は無視する
 }
@@ -677,32 +904,33 @@ function focusBox(id){
 /* メモのボタン（data-a）の処理。p は押したメモ */
 // 画面だけを変えるもの。保存を待つ間も使える
 const VIEW={
-  copy(p){clip(p.x)},
-  edit(p){edit={id:p.id,x:p.x,v:ver(p)};drawPosts(true);focusBox('editbox')},
+  copy(p){p.x?clip(p.x):toast('No text to copy')},
+  edit(p){edit={id:p.id,x:p.x,v:ver(p),i:[...pics(p)]};drawPosts(true);focusBox('editbox')},
   cancel(){edit=null;note('');drawPosts(true)},
   reply(p){reply=p.id;drawPosts(true);focusBox('replybox')},
-  rcancel(p){delete rd[p.id];reply=null;drawPosts(true)},
+  rcancel(p){delete rd[p.id];delete replyPics[p.id];reply=null;drawPosts(true)},
   fold(p){shown.has(p.id)?shown.delete(p.id):shown.add(p.id);drawPosts(true)},
 };
 // メモを保存するもの。1つが終わるまで、次は受け付けない
 const SAVE={
   async ok(p){
     if(edit.v&&edit.v!==ver(p)){edit.v=ver(p);note(ERROR.conflict);return} // 編集中に、別のタブや端末で変わった
-    const x=edit.x.trimEnd();
-    if(x.trim()&&(x===p.x||await change(p,x))){edit=null;note('');drawPosts(true)}
+    if(adding)return;
+    const x=edit.x.trim()&&edit.x.trimEnd(),l=edit.i;
+    if((x||l.length)&&(x===p.x&&String(l)===String(pics(p))||await change(p,x,l))){edit=null;note('');drawPosts(true)}
     else if($('note').textContent===ERROR.conflict)edit.v=0; // 確認を求めたので、次の保存は通す
   },
   async rsend(p){
-    const x=(rd[p.id]||'').trimEnd();if(!x.trim())return;
-    const n=new Date();await put(p.k,newId(n),{...now(n),x,r:p.id});
-    delete rd[p.id];if(reply===p.id)reply=null;note('');drawPosts(true);
+    const x=(rd[p.id]||'').trimEnd(),l=replyPics[p.id]||[];if(!x.trim()&&!l.length||adding)return;
+    const n=new Date();await put(p.k,newId(n),{...now(n),x,r:p.id,...(l.length&&{i:l})});
+    delete rd[p.id];delete replyPics[p.id];if(reply===p.id)reply=null;note('');drawPosts(true);
   },
   // 押したメモを、返信ごと翌日にコピーする。返信のボタンでは、その返信だけを通常のメモにする。元のメモは変えない
   async next(p){
     const n=new Date(),k=ymd(shift(p.k,1)),all=family(p),ids=all.map((c,i)=>newId(new Date(+n+i)));
     if(!isDay(k))return;
     const to=f=>Object.fromEntries(all.map((c,i)=>[ids[i],f(c,i)]));
-    await putAll(k,to((c,i)=>({...now(n),t:+n+i,x:c.x,...(i&&{r:ids[0]})})));note(''); // 時刻を 1 ミリ秒ずつずらし、返信の順番を保つ
+    await putAll(k,to((c,i)=>({...now(n),t:+n+i,x:c.x,...(pics(c).length&&{i:c.i}),...(i&&{r:ids[0]})})));note(''); // 時刻を 1 ミリ秒ずつずらし、返信の順番を保つ
     toast(`Copied ${all.length>1?`memo and ${num(all.length-1,'reply','replies')} `:''}to ${md(k)}`,()=>putAll(k,to(()=>null)).catch(failed));
   },
   // 親を消すときは返信も一緒に消し、「Undo」でまとめて戻す
@@ -724,12 +952,14 @@ async function act(a,el){
 // 編集中のメモや返信先が、別のタブや端末で削除されたら、書いていた文章を入力欄に移して残す
 function rescue(){
   if(busy)return; // この画面での削除
-  const has=id=>Object.values(days).some(d=>d[id]),lost=[];
-  if(edit&&!has(edit.id)){lost.push(edit.x);edit=null}
+  const has=id=>Object.values(days).some(d=>d[id]),lost=[],left=[]; // left:まだ保存していない画像
+  if(edit&&!has(edit.id)){lost.push(edit.x);left.push(...edit.i);edit=null}
   for(const id of Object.keys(rd))if(!has(id)){lost.push(rd[id]);delete rd[id]}
+  for(const id of Object.keys(replyPics))if(!has(id)){left.push(...replyPics[id]);delete replyPics[id]}
   if(reply&&!has(reply))reply=null;
-  const l=lost.filter(x=>x.trim());if(!l.length)return;
-  setDraft([$('draft').value,...l].filter(Boolean).join('\n'));note('The memo was deleted. Your unsaved text was moved to the box below.');
+  const l=lost.filter(x=>x.trim()),add=left.filter(id=>fresh.has(id));if(!l.length&&!add.length)return;
+  if(add.length){draftPics.push(...add);drawTray('draft');keepPics()}
+  setDraft([$('draft').value,...l].filter(Boolean).join('\n'));note('The memo was deleted. What you were writing was moved to the box below.');
 }
 function tick(){const n=ymd();if(n!==today){today=n;if(sel===n)sel=null;draw()}}
 setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
