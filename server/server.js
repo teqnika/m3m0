@@ -6,7 +6,7 @@ const { join, resolve } = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { HEAD, fail, checkHead, parse } = require('./common.js');
 const { get } = require('./get.js');
-const { SCHEMA, createStore } = require('./memos.js');
+const { SCHEMA, createStore, imagePath } = require('./memos.js');
 const buildPage = require('./page.js');
 const { summarize, rest } = require('./summary.js');
 const { addTitles } = require('./titles.js');
@@ -65,6 +65,8 @@ const routes = {
     addTitles(store, Object.keys(v.posts), get).catch(e => console.error('m3m0:', e));
   },
   'POST /api/restore': async (req, res) => json(res, 200, store.merge(await read(req))),
+  'GET /api/images': (req, res) => json(res, 200, store.missing()),
+  'POST /api/images': async (req, res) => json(res, 200, store.addImages(await read(req))),
   'POST /api/summary': async (req, res) => json(res, 200, await summarize(ai, store.day((await read(req)).day))),
   'GET /api/events': (req, res) => {
     res.writeHead(200, { ...HEAD, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
@@ -75,7 +77,10 @@ const routes = {
 };
 const server = http.createServer(async (req, res) => {
   try {
-    const route = routes[`${req.method} ${req.url.split('?')[0]}`];
+    const path = req.url.split('?')[0], image = req.method === 'GET' && imagePath(path);
+    const bytes = image && store.image(image[1], !!image[2]);
+    if (bytes) return send(res, 200, 'image/jpeg', bytes);
+    const route = routes[`${req.method} ${path}`];
     if (!route) throw fail(404, 'not_found');
     await route(req, res);
   } catch (e) {

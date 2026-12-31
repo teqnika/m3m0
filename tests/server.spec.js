@@ -214,7 +214,7 @@ test('不正な入力と別のサイトからの書き込みを受け付けず�
 test('途中で書き換えられず、通信先が自分自身だけのページを返す', async () => {
   const r = await fetch(url), csp = r.headers.get('content-security-policy');
   expect(csp).toContain("connect-src 'self'");
-  expect(csp).toContain('img-src data:;');
+  expect(csp).toContain('img-src data: blob:;');
   expect(csp).not.toMatch(/https?:|\*/);
   expect(await r.text()).toContain(`content="${csp.replace("; frame-ancestors 'none'", '')}"`);
   expect(r.headers.get('cache-control')).toBe('no-store, no-transform');
@@ -625,4 +625,121 @@ test('ポートが使用中でも、テスト用の Workers 版を起動し直�
   expect(retried).toBe(true);
   expect(url).toBe(`http://127.0.0.1:${port}`);
   expect((await fetch(url)).status).toBe(200);
+});
+
+/* 画像。実際の写真は使わず、画面の中で描いたものを使う */
+// 左半分が赤、右半分が青の画像
+const picture = (page, w = 400, h = 300, type = 'image/png') => page.evaluate(([w, h, type]) => {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = w; c.height = h;
+  x.fillStyle = '#f00'; x.fillRect(0, 0, w / 2, h); x.fillStyle = '#00f'; x.fillRect(w / 2, 0, w / 2, h);
+  return c.toDataURL(type).split(',')[1];
+}, [w, h, type]).then(s => Buffer.from(s, 'base64'));
+const file = (buffer, name = 'a.png', mimeType = 'image/png') => ({ name, mimeType, buffer });
+async function attach(page, files, button = '[data-add=draft]') {
+  const [c] = await Promise.all([page.waitForEvent('filechooser'), page.locator(button).click()]);
+  await c.setFiles(files);
+  await expect(page.locator('#toast span')).not.toHaveText('Adding images…');
+}
+const shown = l => l.evaluateAll(l => Promise.all(l.map(i => i.decode().then(() => i.naturalWidth)))); // 表示できていることも確かめる
+const pics = page => page.locator('#posts .pics:not([data-pics]) .pic img');
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+
+test('画像を付けたメモを別の端末でも表示でき、強制終了しても残る。ブラウザの中には保存しない', async ({ context, browser }) => {
+  const a = await open(context), b = await device(browser);
+  await attach(a, file(await picture(a, 4000, 3000)));
+  await a.locator('#send').click();
+  for (const p of [a, b]) {
+    await expect(pics(p)).toHaveCount(1);
+    await expect(pics(p)).toHaveAttribute('src', /^blob:/);
+    expect(await shown(pics(p))).toEqual([480]);
+  }
+  await b.locator('#posts .pic').click();
+  await expect(b.locator('#view p')).toHaveText('');
+  expect(await shown(b.locator('#view img'))).toEqual([2048]);
+  expect((await a.evaluate(() => indexedDB.databases())).map(d => d.name)).not.toContain('m3m0-images');
+  const [{ i: [id] }] = await posts(), { port } = new URL(url);
+  await stop('SIGKILL');
+  await start(port);
+  const r = await api(`/api/images/${id}`);
+  expect([r.status, r.headers.get('content-type'), r.headers.get('cache-control')]).toEqual([200, 'image/jpeg', 'no-store, no-transform']);
+  expect(Buffer.from(await r.arrayBuffer()).subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+  await expect(a.locator('#usage')).toHaveText('Storage: Server (connected)', { timeout: 20000 });
+  errors = errors.filter(e => !/Failed to load resource|ERR_/.test(e)); // 切断中のエラーは想定どおり
+});
+
+test('画像を送れなかったときは、文章と画像を入力欄に戻す', async ({ context }) => {
+  const page = await open(context), fail = r => r.abort();
+  await attach(page, file(await picture(page)));
+  await page.locator('#draft').fill('写真');
+  await page.route('**/api/images', fail);
+  await page.locator('#send').click();
+  await expect(page.locator('#note')).toContainText('Could not reach the server');
+  await expect(page.locator('#draft')).toHaveValue('写真');
+  await expect(page.locator('form .pic')).toHaveCount(1);
+  expect(await posts()).toEqual([]);
+  await page.unroute('**/api/images', fail);
+  await page.locator('#send').click();
+  await expect(pics(page)).toHaveCount(1);
+  await expect(page.locator('form .pic')).toHaveCount(0);
+  errors = errors.filter(e => !/ERR_FAILED/.test(e));
+});
+
+test('単体版の画像をサーバー版に復元でき、その逆もできる。足りない画像だけを送る', async ({ context, browser, page: local }) => {
+  const backup = async p => {
+    const [d] = await Promise.all([p.waitForEvent('download'), p.locator('#backup').click()]);
+    return readFileSync(await d.path());
+  };
+  const restore = (p, buffer) => p.locator('#restore').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
+  await local.clock.setFixedTime(at('09:00'));
+  await local.goto(pathToFileURL(resolve(__dirname, '..', 'm3m0.html')).href);
+  await attach(local, file(await picture(local)));
+  await local.locator('#send').click();
+  await expect(pics(local)).toHaveCount(1);
+  const page = await open(context), other = await device(browser), saved = await backup(local);
+  let sent = 0;
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/images')) sent++; });
+  await restore(page, saved);
+  await expect(page.locator('#toast span')).toHaveText('Restored 1 memo and 1 image');
+  // メモが先に届き、画像がまだなかった端末でも、足し終えたら表示する
+  for (const p of [page, other]) {
+    await expect(pics(p)).toHaveAttribute('src', /^blob:/);
+    expect(await shown(pics(p))).toEqual([400]);
+  }
+  await restore(page, saved);
+  await expect(page.locator('#toast span')).toHaveText('Nothing to restore');
+  expect(sent).toBe(2); // 画像1枚と、終わりの知らせ
+  await attach(page, file(await picture(page, 200, 100)));
+  await page.locator('#send').click();
+  await expect(pics(page)).toHaveCount(2);
+  await restore(local, await backup(page));
+  await expect(local.locator('#toast span')).toHaveText('Restored 1 memo and 1 image');
+  await expect(pics(local)).toHaveCount(2);
+  expect(await shown(pics(local))).toEqual([400, 200]);
+  errors = errors.filter(e => !/404/.test(e)); // 画像より先にメモが届いたとき
+});
+
+test('JPEG ではないもの、大きすぎるもの、正しくない id の画像を受け付けない', async () => {
+  const ok = { id: 'a', data: JPEG, small: JPEG }, text = Buffer.from('<script>alert(1)</script>').toString('base64');
+  for (const images of [null, [null], [{ ...ok, id: 'a/b' }], [{ ...ok, data: text }], [{ ...ok, small: text }], [{ ...ok, data: '/9j/***' }], [{ id: 'a', data: JPEG }],
+    [ok, { ...ok, small: JPEG.slice(0, 8) + 'A'.repeat(7e5) }]]) expect((await api('/api/images', { images })).status).toBe(400);
+  expect((await api('/api/images', { images: [ok] }, { 'Content-Type': 'text/plain' })).status).toBe(415);
+  expect((await api('/api/images/a')).status).toBe(404);
+  const memo = { t: T, h: '08:00', x: '' };
+  for (const i of ['a', ['a/b'], Array(21).fill('a')]) expect((await api('/api/posts', { day: '2026-03-10', base: {}, posts: { p: { ...memo, i } } })).status).toBe(400);
+  // 上限に近い大きさは、そのまま保存できる
+  const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(4.9e6, 7)]);
+  expect((await api('/api/images', { images: [{ id: 'big', data: big.toString('base64'), small: JPEG }] })).status).toBe(200);
+  expect(Buffer.from(await (await api('/api/images/big')).arrayBuffer()).equals(big)).toBe(true);
+  expect((await api('/api/images/big/small')).status).toBe(200);
+});
+
+test('要約には、画像も画像だけのメモも送らない', async () => {
+  test.skip(!workers(), 'Workers AI の代わりを使うテスト');
+  await api('/api/posts', { day: '2026-03-10', base: {}, posts: { a: { t: T, h: '08:00', x: '', i: ['pic1'] } } });
+  expect(await (await api('/api/summary', { day: '2026-03-10' })).json()).toEqual({ code: 'no_memos' });
+  await api('/api/posts', { day: '2026-03-10', base: {}, posts: { b: { t: T, h: '08:01', x: '文章', i: ['pic2'] } } });
+  const { text } = await (await api('/api/summary', { day: '2026-03-10' })).json();
+  expect(text).toContain('文章');
+  expect(text).not.toMatch(/pic|08:00/);
 });

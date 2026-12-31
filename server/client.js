@@ -72,6 +72,19 @@ async function merge(posts){
   if(part.length||!n)await send();
   return n;
 }
+// 画像。1枚ずつ送る。送った画像は、メモに使われるまで1日だけサーバーに残る
+async function addImages(list){
+  const{b64}=m3m0.util;
+  for(const{id,data,small}of list)await call('/api/images',{images:[{id,data:await b64(data),small:await b64(small)}]});
+}
+const imagesDone=()=>call('/api/images',{images:[],done:true}); // 復元で画像を足し終えたことを、ほかの端末に知らせる
+async function image(id,small){
+  let r;
+  try{r=await fetch(`/api/images/${id}${small?'/small':''}`,{redirect:'manual'})}catch{throw{code:'offline'}}
+  if(expired(r))throw{code:'signed_out'};
+  if(!r.ok)throw{code:r.status===404?'not_found':'offline'};
+  try{return await r.blob()}catch{throw{code:'offline'}}
+}
 // ほかの端末での変更を受け取る。同時に使える接続の数に限りがあるため、見えていないタブでは切る
 function listen(){
   clearTimeout(retry);
@@ -83,5 +96,5 @@ function listen(){
 }
 document.addEventListener('visibilitychange',listen);
 $('usage').textContent='Storage: Server (connecting…)';
-m3m0.store={title:u=>Object.hasOwn(titles,u)?titles[u]:'',all,put,merge,ai:false,summarize:async day=>(await call('/api/summary',{day})).text,watch(f){changed=f;listen()}};
+m3m0.store={title:u=>Object.hasOwn(titles,u)?titles[u]:'',all,put,merge,addImages,imagesDone,image,missing:async()=>(await call('/api/images')).missing,ai:false,summarize:async day=>(await call('/api/summary',{day})).text,watch(f){changed=f;listen()}};
 }
