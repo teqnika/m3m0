@@ -421,3 +421,106 @@ test('AI を設定していない Docker 版には、要約のボタンを表示
   await expect(page.locator('#sum')).toBeHidden();
   expect((await api('/api/summary', { day: '2026-03-10' })).status).toBe(404);
 });
+
+/* ユーザーごとのメモ。Workers 版だけの機能。workers-entry.js が、クッキー test-user の人としてサインインしていることにする */
+const A = 'a@example.com', B = 'b@example.com';
+const signIn = (context, email) => context.addCookies([{ name: 'test-user', value: encodeURIComponent(email), url }]);
+async function signedIn(browser, email) {
+  const context = await browser.newContext();
+  contexts.push(context);
+  await signIn(context, email);
+  return open(context);
+}
+const as = (email, path, value) => fetch(url + path, { ...(value && { method: 'POST', body: JSON.stringify(value) }),
+  headers: { 'Content-Type': 'application/json', ...(email !== null && { Cookie: `test-user=${encodeURIComponent(email)}` }) } });
+const postsOf = async email => (await (await as(email, '/api/posts')).json()).posts;
+const old = { id: 'old', day: '2026-03-10', t: T, h: '08:00', x: '前からあるメモ' };
+
+test('ユーザーごとにメモを分け、サインイン中のユーザーを表示し、投稿者を記録する', async ({ browser }) => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  const a = await signedIn(browser, A), b = await signedIn(browser, B), a2 = await signedIn(browser, 'A@Example.com');
+  await expect(a.locator('#who')).toHaveText(`Signed in as ${A}`);
+  await expect(b.locator('#who')).toHaveText(`Signed in as ${B}`);
+  await post(a, 'A のメモ');
+  await post(b, 'B のメモ');
+  await expect(body(a2)).toHaveText(['A のメモ']); // 同じ人の別の端末。大文字と小文字は区別しない
+  await b.reload();
+  await expect(body(b)).toHaveText(['B のメモ']);
+  await expect(body(a)).toHaveText(['A のメモ']);
+  expect((await postsOf(A)).map(p => [p.x, p.u])).toEqual([['A のメモ', A]]);
+  expect((await postsOf(B)).map(p => [p.x, p.u])).toEqual([['B のメモ', B]]);
+  await a.setViewportSize({ width: 360, height: 700 });
+  expect(await a.evaluate(() => ['main', 'form', 'footer', '#who'].filter(s => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth; }))).toEqual([]);
+});
+
+test('前からあるメモは、最初にサインインした人だけが引き継ぎ、再起動しても変わらない', async ({ browser }) => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  await as(null, '/api/restore', { posts: [old] });
+  expect(await postsOf(null)).toHaveLength(1); // 持ち主が決まるまでは、今までと同じ
+  const a = await signedIn(browser, A), b = await signedIn(browser, B);
+  await expect(body(a)).toHaveText(['前からあるメモ']);
+  await expect(cards(b)).toHaveCount(0);
+  await edit(a, '編集した');
+  await a.locator('[data-a=ok]').click();
+  await expect(body(a)).toHaveText(['編集した']);
+  expect((await postsOf(A))[0].u).toBeUndefined(); // 投稿者のわからないメモは、編集してもわからないまま
+  // サインインしていない人と、メールアドレスのわからない人には見せない。ヘッダでは名乗れない
+  for (const email of [null, '']) for (const path of ['/api/posts', '/api/events']) expect((await as(email, path)).status, path).toBe(403);
+  expect((await fetch(`${url}/api/posts`, { headers: { 'm3m0-auth-user': A } })).status).toBe(403);
+  const { port } = new URL(url);
+  await stop('SIGKILL');
+  await start(port);
+  expect(await postsOf(B)).toEqual([]);
+  expect((await postsOf(A)).map(p => p.x)).toEqual(['編集した']);
+  expect((await as(null, '/api/posts')).status).toBe(403);
+  errors = errors.filter(e => !/Failed to load resource|ERR_/.test(e));
+});
+
+test('別のユーザーとしてサインインし直したら、前のユーザーの画面から書き込ませない', async ({ browser }) => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  await as(B, '/api/restore', { posts: [{ ...old, id: 'b', x: 'B のメモ' }] });
+  const a = await signedIn(browser, A);
+  await post(a, 'A のメモ');
+  await signIn(a.context(), B);
+  await a.locator('#draft').fill('A として書いた');
+  await a.locator('#send').click();
+  await expect(a.locator('#note')).toContainText('signed in as a different user');
+  await expect(a.locator('#draft')).toHaveValue('A として書いた');
+  await expect(a.locator('#who')).toHaveText(`Signed in as ${B}`);
+  await expect(body(a)).toHaveText(['B のメモ']);
+  expect(await postsOf(B)).toHaveLength(1);
+  await a.locator('#send').click(); // 確認したので、B のメモとして保存する
+  await expect(body(a)).toHaveText(['B のメモ', 'A として書いた']);
+  expect((await postsOf(A)).map(p => p.x)).toEqual(['A のメモ']);
+  errors = errors.filter(e => !/409/.test(e));
+});
+
+test('ほかの人のバックアップを復元すると投稿者を表示し、編集や Undo をしても変わらない', async ({ browser }) => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  const a = await signedIn(browser, A);
+  await post(a, 'A のメモ');
+  const [d] = await Promise.all([a.waitForEvent('download'), a.locator('#backup').click()]);
+  const b = await signedIn(browser, B), time = b.locator('#posts time');
+  await b.locator('#restore').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: readFileSync(await d.path()) });
+  await expect(time).toContainText(`By ${A}`);
+  await edit(b, 'B が編集');
+  await b.locator('[data-a=ok]').click();
+  await expect(time).toContainText(`Edited · By ${A}`);
+  await b.locator('[data-a=del]').click();
+  await b.locator('#ask [value=yes]').click();
+  await expect(cards(b)).toHaveCount(0);
+  await b.locator('#toast button').click();
+  await expect(time).toContainText(`By ${A}`);
+  expect((await postsOf(B)).map(p => [p.x, p.u])).toEqual([['B が編集', A]]);
+  await expect(a.locator('#posts time')).not.toContainText('By');
+});
+
+test('Cloudflare Access が渡すユーザー情報を読める', async ({ context }) => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  await stop();
+  await start(0, { M3M0_TEST_ACCESS: '1' });
+  const page = await open(context);
+  await expect(page.locator('#who')).toHaveText('Signed in as dev@example.com');
+  await post(page, 'メモ');
+  expect((await posts()).map(p => p.u)).toEqual(['dev@example.com']);
+});

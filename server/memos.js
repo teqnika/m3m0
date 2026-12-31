@@ -11,13 +11,15 @@ const fail = (status, code) => Object.assign(new Error(code), { status, code });
 /* 入力の確認。m3m0.html の復元と同じ条件 */
 const str = v => typeof v === 'string', int = v => Number.isSafeInteger(v) && v >= 0;
 const isDay = v => str(v) && /^\d{4}-\d\d-\d\d$/.test(v), isId = v => str(v) && /^[\w-]{1,64}$/.test(v);
+const isUser = v => str(v) && v.length <= 320; // 投稿者のメールアドレス
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 function clean(p, day) {
   if (!isObject(p) || !str(p.x) || !int(p.t) || !str(p.h) || !/^\d\d:\d\d$/.test(p.h) || (p.d != null && !isDay(p.d))
-    || (p.e != null && !int(p.e)) || (p.r != null && !isId(p.r))) throw fail(400, 'invalid_argument');
+    || (p.e != null && !int(p.e)) || (p.r != null && !isId(p.r)) || (p.u != null && !isUser(p.u))) throw fail(400, 'invalid_argument');
   const o = { t: p.t, h: p.h, d: p.d || day, x: p.x };
   if (p.e) o.e = p.e;
   if (p.r) o.r = p.r;
+  if (p.u) o.u = p.u;
   return o;
 }
 const version = p => p.e || p.t;
@@ -26,6 +28,9 @@ const version = p => p.e || p.t;
 function createStore({ rows, transaction }, notify) {
   const rev = () => rows("SELECT value FROM meta WHERE key='rev'")[0].value; // 変更のたびに増える番号
   const bump = () => rows("UPDATE meta SET value=value+1 WHERE key='rev'");
+  // 投稿者。今あるメモの投稿者は、編集しても変えない。まだないメモは undefined、記録のないメモは ''
+  const author = id => { const r = rows('SELECT json FROM posts WHERE id=?', id)[0]; return r && (JSON.parse(r.json).u || ''); };
+  const by = (p, u) => { const { u: _, ...o } = p; return u ? { ...o, u } : o; };
   const ver = id => rows('SELECT ver FROM posts WHERE id=?', id)[0]?.ver ?? null;
   // リンク先のタイトル。メモの本文には入れず、メモから URL が消えたら一緒に消す
   const titled = id => rows('SELECT url FROM titles WHERE id=?', id).map(r => r.url);
@@ -62,7 +67,8 @@ function createStore({ rows, transaction }, notify) {
       });
     },
     // 投稿、編集、削除。base は、端末が最後に見た版。ほかの端末で変わっていたら、何も書かずに conflict を返す
-    put({ day, posts, base }) {
+    // user: 投稿した人。わからないとき（Docker 版など）は空
+    put({ day, posts, base }, user = '') {
       if (!isDay(day) || !isObject(posts) || !isObject(base)) throw fail(400, 'invalid_argument');
       const list = Object.entries(posts).map(([id, p]) => {
         if (!isId(id)) throw fail(400, 'invalid_argument');
@@ -72,7 +78,7 @@ function createStore({ rows, transaction }, notify) {
         for (const [id, p] of list) {
           const now = ver(id);
           if (now !== (base[id] ?? null) && !(p === null && now === null)) throw fail(409, 'conflict');
-          if (p) write(id, day, p); else { rows('DELETE FROM posts WHERE id=?', id); prune(id, ''); }
+          if (p) write(id, day, by(p, author(id) ?? (p.u || user))); else { rows('DELETE FROM posts WHERE id=?', id); prune(id, ''); }
         }
         bump();
         return { rev: rev() };
@@ -89,7 +95,7 @@ function createStore({ rows, transaction }, notify) {
         let n = 0;
         for (const [id, day, p] of list) {
           const now = ver(id);
-          if (now === null || version(p) > now) { write(id, day, p); n++; }
+          if (now === null || version(p) > now) { write(id, day, by(p, p.u || author(id))); n++; }
         }
         if (n) bump();
         return { n };

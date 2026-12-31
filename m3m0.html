@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-ccO/G+D9V6wZtCsX2lpvWTGiwLIExMKmJYrl8/eLvWI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-OurX5D9msMOOXV9WZZ+82ET0IOgWBrGyRZHILQ22j60=' 'sha256-y70UfA66Tos9o0JpOlO6oajUG1JUoZWBheaQhegqUNg='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -166,7 +166,7 @@ form{background:var(--card);border-top:1px solid var(--rule);padding:10px clamp(
 #draft{flex:1;border:0;outline:0;background:none;resize:none;height:44px;max-height:34vh;padding:9px 8px;line-height:1.6}
 #note{margin:0 0 6px;font-size:14px;color:var(--red)}
 footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;font-size:13px;color:var(--sub)}
-#hint,#usage{margin:0}
+#hint,#usage,#who{margin:0}#who{overflow-wrap:anywhere}
 #about{margin:0 0 0 auto}#about a{color:inherit}#about span,#about a{white-space:nowrap}
 @media(hover:none){#hint{display:none}}
 @media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1 0 auto;padding:0 6px}#summary{max-height:26vh}}
@@ -192,7 +192,7 @@ form{position:relative}
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.15.0 (bcdf8c1)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.16.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -266,8 +266,8 @@ $('restore').onchange=async e=>{
     const j=JSON.parse(await f.text());if(j?.app!=='m3m0')throw 0;
     for(const[d,v]of Object.entries(j.days))for(const[id,p]of Object.entries(v.posts)){
       if(!p)continue;
-      if(!day(d)||!ident(id)||!str(p.x)||!int(p.t)||!/^\d\d:\d\d$/.test(p.h)||(p.d!=null&&!day(p.d))||(p.e!=null&&!int(p.e))||(p.r!=null&&!ident(p.r)))throw 0;
-      const o={id,day:d,t:p.t,h:p.h,d:p.d||d,x:p.x};if(p.e)o.e=p.e;if(p.r)o.r=p.r;list.push(o);
+      if(!day(d)||!ident(id)||!str(p.x)||!int(p.t)||!/^\d\d:\d\d$/.test(p.h)||(p.d!=null&&!day(p.d))||(p.e!=null&&!int(p.e))||(p.r!=null&&!ident(p.r))||(p.u!=null&&(!str(p.u)||p.u.length>320)))throw 0;
+      const o={id,day:d,t:p.t,h:p.h,d:p.d||d,x:p.x};if(p.e)o.e=p.e;if(p.r)o.r=p.r;if(p.u)o.u=p.u;list.push(o);
     }
   }catch{return m3m0.toast('Not an m3m0 backup file')}
   try{
@@ -322,7 +322,8 @@ function putAll(k,posts){
   const r=queue.then(run);queue=r.catch(()=>{});return r;
 }
 const CONFLICT='This memo was changed in another tab or device. Check the new version, or save again to overwrite it.';
-const why=e=>e?.code==='quota_exceeded'?'Storage is full. Make a backup, then delete old memos.':e?.code==='invalid_argument'?'Could not save. The text is too long, or you do not have write access.':e?.code==='conflict'?CONFLICT:e?.code==='offline'?'Could not reach the server. Try again. If it keeps failing, copy your text and reload the page.':'Could not save. Reload the page and try again. Your text will be kept.';
+const NOUSER='Cannot tell who is signed in. Reload the page and sign in with Cloudflare Access.';
+const why=e=>e?.code==='no_user'?NOUSER:e?.code==='user_changed'?'You are now signed in as a different user. Check who is signed in below, then try again.':e?.code==='quota_exceeded'?'Storage is full. Make a backup, then delete old memos.':e?.code==='invalid_argument'?'Could not save. The text is too long, or you do not have write access.':e?.code==='conflict'?CONFLICT:e?.code==='offline'?'Could not reach the server. Try again. If it keeps failing, copy your text and reload the page.':'Could not save. Reload the page and try again. Your text will be kept.';
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
 
 /* 表示 */
@@ -381,9 +382,11 @@ const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg
 const ACT=[['edit','Edit','M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],['copy','Copy','M9 9h11v11H9zM5 15H4V4h11v1'],['next','Copy to next day','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6M13 13l2 2-2 2'],['del','Delete','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']];
 const late=p=>p.d&&p.d!==p.k?md(p.d):'';
 const late2=p=>late(p)&&(p.r?'':'Added ')+late(p);
+// 投稿者。サインイン中のユーザーと違うときだけ表示する（ほかの人のバックアップを復元したとき）
+const by=p=>p.u&&m3m0.store?.user&&p.u!==m3m0.store.user?`By ${p.u}`:'';
 function item(p){
   const ed=edit&&edit.id===p.id;
-  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'Edited':''].filter(Boolean).join(' · '))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" lang="ja" aria-label="Edit memo">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">Cancel</button><button class="btn on" data-a="ok">Save</button></div></div>`:`<div class="body" lang="ja">${body(p.x)}</div>`);
+  return `<div class="top"><time><b class="num">${esc(p.h)}</b>${esc([late2(p),p.e?'Edited':'',by(p)].filter(Boolean).join(' · '))}</time>${ed?'':`<div class="act">${ACT.map(([n,l,d])=>`<button data-a="${n}" aria-label="${l}" title="${l}">${icon(d)}</button>`).join('')}</div>`}</div>`+(ed?`<div class="edit"><textarea id="editbox" lang="ja" aria-label="Edit memo">\n${esc(edit.x)}</textarea><div><button class="btn" data-a="cancel">Cancel</button><button class="btn on" data-a="ok">Save</button></div></div>`:`<div class="body" lang="ja">${body(p.x)}</div>`);
 }
 function card(p){
   const a=document.createElement('article');a.dataset.id=p.id;a.dataset.k=p.k;
@@ -398,7 +401,7 @@ function drawPosts(force){ // force:手元の操作による再描画。それ�
   const old=new Map([...box.children].map(e=>[e.dataset.id,e]));
   const view=q?'q:'+q:k,stick=view!==seen||log.scrollHeight-log.scrollTop-log.clientHeight<80;
   hits.forEach((p,i)=>{
-    const id=p.head?'h'+p.head:p.id,sig=p.head||JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,[...c.x.matchAll(INLINE)].map(m=>titleOf(m[0])),c.e||0,edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
+    const id=p.head?'h'+p.head:p.id,sig=p.head||JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,[...c.x.matchAll(INLINE)].map(m=>titleOf(m[0])),c.e||0,by(c),edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
     let e=old.get(id);old.delete(id);
     if(!e||(e.dataset.s!==sig&&(force||!e.querySelector('textarea')))){
       let n;if(p.head){n=document.createElement('h3');n.dataset.id=id;n.innerHTML=`<button data-day="${esc(p.head)}">${esc(p.head)}</button>`}else n=card(p);
@@ -652,12 +655,14 @@ if(hot?.ready)hot.ready(restore);else restore(hot?.data);
   const id=await user?.id?.();
   if(!db||!id){clearTimeout(timer);loaded=true;note('This browser cannot save memos. If this is a private window, open the file in a normal window.');draw();return}
   col=db.collection('data/users/'+id);grow();
+  let who=m3m0.store?.user;
   col.onSnapshot(s=>{
+    if(who!==m3m0.store?.user){who=m3m0.store.user;sums.clear()} // 別のユーザーの要約を残さない
     days={};s.docs.forEach(d=>{if(isDay(d.id))days[d.id]=d.data()?.posts||{}});
     if(!s.metadata.fromCache){clearTimeout(timer);loaded=true;if($('note').textContent===slow)note('')}
     else if(s.size)loaded=true;
     rescue();draw();
-  },()=>{clearTimeout(timer);loaded=true;col=null;note('Lost connection to storage. Reopen the page.');draw();grow()});
+  },e=>{clearTimeout(timer);loaded=true;col=null;note(e?.code==='no_user'?NOUSER:'Lost connection to storage. Reopen the page.');draw();grow()});
 })();
 }
 </script>
