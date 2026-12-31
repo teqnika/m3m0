@@ -4,8 +4,9 @@ const { mkdirSync } = require('node:fs');
 const http = require('node:http');
 const { join, resolve } = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { HEAD, fail, checkHead, parse } = require('./common.js');
 const { get } = require('./get.js');
-const { SCHEMA, createStore, fail, isObject } = require('./memos.js');
+const { SCHEMA, createStore } = require('./memos.js');
 const buildPage = require('./page.js');
 const { summarize, rest } = require('./summary.js');
 const { addTitles } = require('./titles.js');
@@ -46,20 +47,13 @@ const beat = setInterval(() => { for (const s of streams) s.write(':\n\n'); }, 2
 /* HTTP */
 const page = buildPage();
 const ai = rest(process.env); // その日のメモの要約に使う Workers AI。設定がなければ null
-const HEAD = {
-  // no-transform: 途中の Cloudflare などに HTML を書き換えさせない（書き換えると CSP のハッシュと合わなくなる）
-  'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-};
 const send = (res, status, type, body, head) => { res.writeHead(status, { ...HEAD, 'Content-Type': type, ...head }); res.end(body); };
 const json = (res, status, value) => send(res, status, 'application/json', JSON.stringify(value));
 async function read(req) {
-  // 別のサイトのページからの書き込みを防ぐ。JSON の送信は事前確認が必要になり、許可を返さないため届かない
-  if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw fail(415, 'invalid_argument');
-  if (Number(req.headers['content-length']) > LIMIT) throw fail(413, 'invalid_argument');
+  checkHead(req.headers['content-type'], req.headers['content-length'], LIMIT);
   const parts = []; let size = 0;
   for await (const c of req) { size += c.length; if (size > LIMIT) throw fail(413, 'invalid_argument'); parts.push(c); }
-  try { const v = JSON.parse(Buffer.concat(parts)); if (isObject(v)) return v; } catch {}
-  throw fail(400, 'invalid_argument');
+  return parse(Buffer.concat(parts));
 }
 const routes = {
   'GET /': (req, res) => send(res, 200, 'text/html; charset=utf-8', page.html, { 'Content-Security-Policy': page.csp }),

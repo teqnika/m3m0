@@ -1,6 +1,6 @@
 // 1日分のメモを Cloudflare Workers AI で要約する。Docker 版（server.js）と Workers 版（worker/worker.js）で共通に使う。
 // 利用者が「AI Summary」を押したときだけ呼ぶ
-const { fail } = require('./memos.js');
+const { fail } = require('./common.js');
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'; // Workers の無料プランで使えるモデル
 const LIMIT = 60000; // 1回に送る文字数の上限。1回で無料枠を使い切らないため

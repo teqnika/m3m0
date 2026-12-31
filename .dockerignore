@@ -2,6 +2,7 @@
 !m3m0.html
 !server/server.js
 !server/client.js
+!server/common.js
 !server/summary.js
 !server/memos.js
 !server/page.js
