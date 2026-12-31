@@ -422,6 +422,80 @@ test('全日から検索し、大文字と小文字を区別しない', async ({
   await expect(page.locator('#empty')).toHaveText('No matching memos');
 });
 
+const tagList = page => page.locator('#tags button');
+test('本文の「#タグ」で日付をまたいで絞り込め、もう一度押すと元の日に戻る', async ({ page }) => {
+  await expect(page.locator('#tags')).toBeHidden(); // タグがなければ出さない
+  await page.locator('#prev').click();
+  await post(page, '昨日の会議 #仕事');
+  await page.locator('#now').click();
+  // タグの表示名は最後に書いたものになるため、時刻を進めて順番を決める
+  await page.clock.setFixedTime(at('09:06'));
+  await post(page, '#仕事 資料を作る #Idea');
+  await page.clock.setFixedTime(at('09:07'));
+  await post(page, '牛乳 #買い物');
+  await page.clock.setFixedTime(at('09:08'));
+  await post(page, '返信にタグ');
+  await cards(page).filter({ hasText: '返信にタグ' }).locator('[data-a=reply]').click();
+  await page.locator('#replybox').fill('＃idea');
+  await page.clock.setFixedTime(at('09:09'));
+  await page.locator('[data-a=rsend]').click();
+  await page.clock.setFixedTime(at('09:10'));
+  await post(page, '#仕事場 の片付け');
+  await expect(tagList(page)).toHaveText(['#idea2', '#仕事2', '#仕事場1', '#買い物1']);
+  // メモの中のタグ。前方が同じ「#仕事場」は含めない
+  await cards(page).filter({ hasText: '資料' }).locator('.tag').first().click();
+  await expect(page.locator('#q')).toHaveValue('#仕事');
+  await expect(body(page)).toHaveText(['#仕事 資料を作る #Idea', '昨日の会議 #仕事']);
+  await expect(page.locator('#count')).toHaveText('2 memos');
+  const work = page.getByRole('button', { name: '#仕事, 2 memos' });
+  await expect(work).toHaveAttribute('aria-pressed', 'true');
+  await work.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#q')).toHaveValue('');
+  await expect(work).toHaveAttribute('aria-pressed', 'false');
+  await expect(work).toBeFocused();
+  await expect(cards(page)).toHaveCount(4);
+  // 大文字と小文字、全角と半角を区別せず、返信のタグでも見つかる
+  await tagList(page).first().click();
+  await expect(cards(page)).toHaveCount(2);
+  // ほかのタグや文字と組み合わせる
+  await page.locator('#q').fill('#仕事 #idea');
+  await expect(body(page)).toHaveText(['#仕事 資料を作る #Idea']);
+  await page.locator('#q').fill('#仕事 会議');
+  await expect(body(page)).toHaveText(['昨日の会議 #仕事']);
+  await page.locator('#q').fill('');
+  await page.reload();
+  await expect(tagList(page)).toHaveCount(4);
+  // メモを消すとタグも消える
+  await cards(page).filter({ hasText: '牛乳' }).locator('[data-a=del]').click();
+  await expect(tagList(page)).toHaveText(['#idea2', '#仕事2', '#仕事場1']);
+});
+
+test('タグにしないものを区別し、URL のリンクを妨げない', async ({ page }) => {
+  await post(page, '# 見出し\n#12 a#b `#code` https://example.com/#frag #https://example.com/x #<b>x</b>\n```\n#block\n```\n（#かっこ）、#v1-2_3。 #前https://example.com/y');
+  await expect(body(page).locator('.tag')).toHaveText(['#かっこ', '#v1-2_3', '#前']);
+  await expect(tagList(page)).toHaveCount(3);
+  await expect(body(page).locator('a')).toHaveText(['https://example.com/#frag', 'https://example.com/x', 'https://example.com/y']);
+  await expect(body(page).locator('b')).toHaveCount(0);
+});
+
+test('チェックボックスの行のタグを押しても、チェックは変わらない', async ({ page }) => {
+  await post(page, '- [ ] 牛乳 #買い物');
+  await body(page).locator('.tag').click();
+  await expect(page.locator('#q')).toHaveValue('#買い物');
+  await expect(body(page).locator('input')).not.toBeChecked();
+});
+
+test('狭い画面では、メニューの中のタグを選ぶと閉じて絞り込む', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await post(page, '牛乳 #買い物');
+  await page.locator('#open').click();
+  await tagList(page).click();
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect(page.locator('#title')).toHaveText('Search results');
+  await expect(cards(page)).toHaveCount(1);
+});
+
 test('.md で書き出せる', async ({ page }) => {
   await post(page, '朝のメモ');
   const day = await download(page, '#save');
@@ -568,7 +642,7 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
     await page.setViewportSize({ width, height: 700 });
     await page.emulateMedia({ colorScheme });
     await page.locator('#prev').click(); // Today ボタンも並び、ヘッダが最も混み合う
-    await post(page, `# 見出し\n**太字** \`code\` https://example.com/${'a'.repeat(80)}\n- [x] 済\n- 項目\n> 引用\n\`\`\`\ncode\n\`\`\``);
+    await post(page, `# 見出し\n**太字** \`code\` https://example.com/${'a'.repeat(80)}\n- [x] 済\n- 項目 #タグ #${'long'.repeat(20)}\n> 引用\n\`\`\`\ncode\n\`\`\``);
     if (width === 360) await page.locator('#open').click(); // メニューの中も確かめる
     await expect(page.locator('#days')).toBeVisible();
     const found = await page.evaluate(() => {
