@@ -58,7 +58,7 @@ docker compose up -d --build
 
 同じ PC で動かす Cloudflare Tunnel（`cloudflared`）の転送先を `http://localhost:8080` にします。`cloudflared` も Docker で動かすときは、m3m0 と同じ Docker ネットワークにつなぎ、転送先を `http://m3m0:8080` にします。
 
-Cloudflare のサインインの期限が切れると、保存できなくなり「Could not reach the server」と表示します。書いた文章をコピーしてから再読み込みし、サインインし直してください。
+Cloudflare のサインインの期限が切れると、保存できなくなり、画面の一番下に「Storage: Server (signed out)」と「Sign in」を表示します。「Sign in」を押してサインインし直してください。入力欄の下書きは残ります。編集中や返信中の文章は残らないため、先にコピーしてください。
 
 ### 設定
 
@@ -103,7 +103,7 @@ Node.js 22 以降と、Cloudflare のアカウントが必要です。
 4. サインインしていないブラウザ（シークレットウィンドウなど）で URL を開き、サインイン画面が出ることを確かめます。
 5. サインインして開き、「Restore」で、単体版や Docker 版の「Backup」で保存したファイルを選びます。それらとは自動では同期しません。
 
-サインインの期限が切れると、保存できなくなり「Could not reach the server」と表示します。書いた文章をコピーしてから再読み込みし、サインインし直してください。
+サインインの期限が切れると、保存できなくなり、画面の一番下に「Storage: Server (signed out)」と「Sign in」を表示します。「Sign in」を押してサインインし直してください。入力欄の下書きは残ります。編集中や返信中の文章は残らないため、先にコピーしてください。
 
 ### ユーザーごとのメモ
 
@@ -135,6 +135,21 @@ Cloudflare Access でサインインした人のメールアドレスごとに�
 - Cookie や認証のヘッダの値は、Cloudflare が伏せて記録します。
 - ログとトレースは最長7日で消えます。無料プランでは1日 0.5 GB までで、超えた分は記録されません。有料プランでは、[含まれる量](https://developers.cloudflare.com/observability/pricing/)を超えた分が課金されます。どちらも、ログとトレース、同じアカウントのほかのログを合わせて数えます。
 - 残したくないときは、`wrangler.jsonc` の `observability` にある `logs` か `traces` の `enabled` を `false` にして公開します。
+
+## iPhone のホーム画面に追加（サーバー版）
+
+サーバー版は、iPhone のホーム画面のアイコンから、アプリのように全画面で開けます。メモはブラウザで開いたときと同じです。App Store からのインストールは要りません。
+
+1. iPhone の Safari でサーバー版の URL を開き、サインインします。先にサインインしておくと、iOS 17.2 以降では、その状態がアプリにも引き継がれます。
+2. 共有ボタンを押し、「ホーム画面に追加」を選びます。「Web アプリとして開く」が表示されたら、オンにします。
+3. 名前が「m3m0」になっていることを確かめて「追加」を押します。
+
+- 追加した後のサインインは、Safari とは別に扱います。アプリでも期限が切れたらサインインし直します。サインインできないときは、アイコンを削除し、Safari でサインインしてから追加し直してください。サーバーのメモは消えません。
+- サインインの期限は、Cloudflare の初期設定では 24 時間です。[Cloudflare の設定](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)の「Application session duration」と「Global session duration」で、最長1か月に延ばせます。延ばすと、iPhone をなくしたときなどに、開ける期間も長くなります。
+- 「Export」「All .md」「Backup」は、共有メニューを開きます。「"ファイル"に保存」などを選んでください。
+- 入力欄の下書き、配色、最終バックアップ日は、Safari とは別に保存します。
+- 新しい版にするには、アプリを終了して開き直します。
+- つながらない場所では開けません。通知、ウィジェット、ほかのアプリの共有メニューからの投稿には対応していません。
 
 ## AI の要約（サーバー版）
 
