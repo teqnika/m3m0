@@ -333,6 +333,7 @@ test('その日のメモだけを AI に送り、要約をコピー、投稿で�
       { id: 'b', day: '2026-03-10', t: T + 1, h: '08:10', x: '返信', r: 'a' }] });
     const page = await open(context);
     await expect(page.locator('#summary')).toBeHidden();
+    await expect(page.locator('#sum')).toHaveText('AI Summary');
     await page.locator('#sum').click();
     const text = page.locator('#summary .body');
     await expect(text).toContainText('[08:00]');
