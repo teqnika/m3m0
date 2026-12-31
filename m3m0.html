@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ClXFuFxmdoxbhB3b/lWXdkOG8r2V+kQdrNSMihGXZi0=' 'sha256-uICag7lqcZolY4GPBnvWaJTDDAGnJnNIgiDXxo8N0OI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ClXFuFxmdoxbhB3b/lWXdkOG8r2V+kQdrNSMihGXZi0=' 'sha256-zoEiePfZUuD5DWuV5+of8Ccs6bDRZz1n376l1T4jof4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -170,6 +170,11 @@ footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;f
 #hint,#usage,#who{margin:0}#who{overflow-wrap:anywhere}
 #about{margin:0 0 0 auto}#about a{color:inherit}#about span,#about a{white-space:nowrap}
 @media(hover:none){#hint{display:none}#theme{font-size:16px}} /* iPhone は、16px より小さい入力欄を選ぶと画面を拡大する */
+/* 幅の狭い画面では、footer をメニューの中に移す。つながらないときの表示（#net）だけを入力欄の上に出す */
+#net{margin:0 0 6px;font-size:14px;color:var(--red)}
+aside footer{margin:0;padding:10px 16px 12px;border-top:1px solid #ffffff33;color:#bfe0e1}
+aside #about{margin:0}aside .link{color:#fff;text-decoration:underline;text-underline-offset:4px}
+@media(min-width:641px){#net{display:none}}
 @media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1 0 auto;padding:0 6px}#summary{max-height:26vh}}
 form{position:relative}
 #toast{position:absolute;right:16px;bottom:calc(100% + 10px);background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100% - 32px)}
@@ -192,8 +197,9 @@ form{position:relative}
 <section id="log" aria-label="Memos"><div id="empty"></div><div id="posts"></div></section>
 <form id="form">
 <p id="note" role="status" hidden></p>
+<p id="net" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.17.0 (34aa33b)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.17.1 (15f48a0)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -615,7 +621,9 @@ const shut=()=>{if($('menu').matches(':popover-open'))$('menu').hidePopover()};
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 $('menu').addEventListener('change',shut);
 $('menu').addEventListener('toggle',e=>{if(e.newState==='open')showDay()});
-matchMedia('(max-width:640px)').addEventListener('change',shut);
+const narrow=matchMedia('(max-width:640px)'),foot=document.querySelector('footer');
+const place=()=>{shut();$(narrow.matches?'menu':'form').append(foot)};
+narrow.addEventListener('change',place);place();
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('now').onclick=()=>open(today);
 $('jump').onchange=e=>{if(e.target.value)open(e.target.value);e.target.value=''};
 $('q').oninput=()=>{edit=reply=null;drawPosts()};

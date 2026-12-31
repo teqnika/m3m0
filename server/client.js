@@ -1,14 +1,20 @@
 /* サーバー版の保存先。page.js が m3m0.html の保存層の前に差し込む。単体版には入らない */
 {
 const $=i=>document.getElementById(i),ver=p=>p.e||p.t;
-let user,titles={},cache=null,rev=-1,skip=false,out=false,changed=()=>{},es=null,retry;
+let user,titles={},cache=null,rev=-1,skip=false,out=false,changed=()=>{},es=null,retry,late;
 function status(ok){
   if(ok)out=false;
   $('usage').textContent=`Storage: Server (${ok?'connected':out?'signed out':'offline'})`;
-  if(!out)return;
-  // ホーム画面から開いたときは、ブラウザの再読み込みのボタンがない
+  if(out)$('usage').append(' ',signIn());
+  // 幅の狭い画面では #usage がメニューの中にあるため、入力欄の上にも出す。すぐにつながり直すときは出さない
+  if(ok||out){clearTimeout(late);late=0;$('net').hidden=ok}
+  if(out)$('net').replaceChildren('Signed out ',signIn());
+  else if(!ok)late||=setTimeout(()=>{$('net').textContent='Offline. Reconnecting…';$('net').hidden=false},3000);
+}
+// ホーム画面から開いたときは、ブラウザの再読み込みのボタンがない
+function signIn(){
   const b=document.createElement('button');b.type='button';b.className='link';b.textContent='Sign in';b.onclick=()=>location.reload();
-  $('usage').append(' ',b);
+  return b;
 }
 // Cloudflare のサインインの期限が切れると、サインイン画面に転送される。追わずに、サインインのボタンを表示する
 function expired(r){
