@@ -94,6 +94,8 @@ test('画面、通知、書き出しの表記がすべて英語になってい�
   await check();
   await page.locator('[data-a=cancel]').click();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await expect(page.locator('#copy')).toHaveText('Copy to Clipboard');
+  await expect(page.locator('#save')).toHaveText('Export');
   await page.locator('#copy').click();
   await toast('Copied');
   const file = await download(page, '#backup');

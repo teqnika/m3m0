@@ -7,7 +7,7 @@
   "durable_objects": { "bindings": [{ "name": "MEMOS", "class_name": "Memos" }] },
   // この行と class_name を変えると、保存済みのメモを読めなくなる
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Memos"] }],
-  // その日のメモの要約に使う Workers AI。この行を消すと「Summary」を表示しない
+  // その日のメモの要約に使う Workers AI。この行を消すと「AI Summary」を表示しない
   "ai": { "binding": "AI" },
   "workers_dev": true,
   "preview_urls": false

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-9tSf1KD4twCPUoyLp3/+sZD5KTyPdAiDqSwUVqhshNE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-R5YnvhqxtBG/xxLr/O2zJYooDD25QKL83QOhvOzJEl8=' 'sha256-WzqSkFwwQgCtzkw+rT+2OVB06H3mU+rIrJMtI/GeRqM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -168,14 +168,14 @@ form{position:relative}
 <header>
 <div class="top1"><button id="open" popovertarget="menu" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><p id="brand">m3m0</p><label>Theme<select id="theme" autocomplete="off"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
 <div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button></div>
-<div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="sum" hidden>Summary</button><button class="btn" id="copy">Copy MD</button><button class="btn" id="save">Save .md</button></div>
+<div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="sum" hidden>AI Summary</button><button class="btn" id="copy">Copy to Clipboard</button><button class="btn" id="save">Export</button></div>
 <section id="summary" aria-label="AI summary" hidden><div class="top"><h2>AI summary</h2><button class="link" data-s="copy">Copy</button><button class="link" data-s="post" aria-label="Post summary as a memo">Post</button><button class="link" data-s="close">Close</button></div><p role="status"></p><div class="body" lang="ja"></div></section>
 </header>
 <section id="log" aria-label="Memos"><div id="empty"></div><div id="posts"></div></section>
 <form id="form">
 <p id="note" role="status" hidden></p>
 <div class="box"><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.12.0 (6387b03)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.13.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
 </main>
@@ -402,7 +402,7 @@ const split=x=>{
 const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map((c,i)=>{if(isSum(c))return`${SUMMARY}\n\n${c.x.split('\n').slice(1).join('\n').trimStart()}\n`;const[t,x]=split(c.x);return`${i?'### ':'## '}${c.h}${late2(c)?` (${late2(c)})`:''}${t}\n\n${x}\n`})).join('\n');
 async function save(filename,data){
   try{await dl.save({filename,data});toast(`Saved ${filename}`)}
-  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Wait a moment and try again':'Could not save. Use Copy MD instead.')}
+  catch(e){if(e?.code!=='declined')toast(e?.code==='rate_limited'?'Wait a moment and try again':'Could not save. Use Copy to Clipboard instead.')}
 }
 // http:// で開いたサーバー版では navigator.clipboard を使えないため、以前からの方法でコピーする
 function copyOld(t){const f=document.activeElement,e=document.createElement('textarea');e.value=t;e.style.position='fixed';document.body.append(e);e.select();let ok=false;try{ok=document.execCommand('copy')}catch{}e.remove();f?.focus();return ok}
