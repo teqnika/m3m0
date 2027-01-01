@@ -33,28 +33,41 @@ function decode(s) {
 // 制御文字と、文字の並びを逆にする記号を除き、1行にまとめる
 const tidy = s => [...decode(s).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()].slice(0, 200).join('');
 
-// コメントや script の中の <title> は読まない。閉じるタグがなければ終わるので、どんなページでも長さに比例した時間で済む
-function findTitle(html) {
-  const open = /<(?:!--|(?:title|script|style|noscript|svg)(?=[\s>\/]))/gi;
-  for (let m; (m = open.exec(html));) {
-    const name = m[0].slice(1).toLowerCase();
-    if (name === '!--') {
-      const end = html.indexOf('-->', open.lastIndex);
-      if (end < 0) return '';
-      open.lastIndex = end + 3;
-      continue;
+// タイトルを探す。届いた分だけを push に渡し、見つかったらタイトルを、まだなら null を返す。
+// コメントや script の中の <title> は読まない。調べ終えた部分は捨てて読み直さないので、どんなページがどう分かれて届いても、長さに比例した時間で済む
+const OPEN = /<(?:!--|(?:title|script|style|noscript|svg)(?=[\s>\/]))/i;
+const MAX_TITLE = 20000; // 整える前のタイトルの長さの上限
+function titleFinder() {
+  let rest = '', name = '', inside = false, title = ''; // name: 今いる要素（コメントは !--）、inside: 開始タグの「>」より後か
+  // 探す文字列が途中で切れているかもしれない最後の n 文字を残し、その前を返す
+  const drop = n => { const cut = Math.max(0, rest.length - n), gone = rest.slice(0, cut); rest = rest.slice(cut); return gone; };
+  return text => {
+    rest += text;
+    for (;;) {
+      if (!name) {
+        const m = OPEN.exec(rest);
+        if (!m) { drop(9); return null; } // 「<noscript」の長さ
+        name = m[0].slice(1).toLowerCase();
+        rest = rest.slice(m.index + m[0].length);
+        inside = name === '!--';
+      }
+      if (!inside) {
+        const i = rest.indexOf('>');
+        if (i < 0) { rest = ''; return null; }
+        rest = rest.slice(i + 1);
+        inside = true;
+      }
+      const close = name === '!--' ? '-->' : `</${name}`, i = name === '!--' ? rest.indexOf(close) : rest.search(new RegExp(close, 'i'));
+      const part = i < 0 ? drop(close.length - 1) : rest.slice(0, i);
+      if (name === 'title' && title.length < MAX_TITLE) title += part;
+      if (i < 0) return null;
+      if (name === 'title') return tidy(title.slice(0, MAX_TITLE));
+      rest = rest.slice(i + close.length);
+      name = '';
     }
-    const start = html.indexOf('>', open.lastIndex);
-    if (start < 0) return '';
-    const close = new RegExp(`</${name}`, 'gi');
-    close.lastIndex = start + 1;
-    const end = close.exec(html);
-    if (!end) return '';
-    if (name === 'title') return tidy(html.slice(start + 1, end.index));
-    open.lastIndex = close.lastIndex;
-  }
-  return '';
+  };
 }
+const findTitle = html => titleFinder()(html) ?? '';
 
 function decoder(type, head) {
   const name = type.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1] ?? new TextDecoder('latin1').decode(head.slice(0, 1024)).match(/<meta[^>]{0,200}?charset\s*=\s*["']?([\w-]+)/i)?.[1];
@@ -62,14 +75,13 @@ function decoder(type, head) {
 }
 
 async function readTitle(type, body) {
-  let text = '', size = 0, dec;
+  const find = titleFinder();
+  let size = 0, dec;
   for await (const c of body) {
     dec ??= decoder(type, c);
-    const from = Math.max(0, text.length - 8);
-    text += dec.decode(c, { stream: true });
+    const t = find(dec.decode(c, { stream: true }));
+    if (t !== null) return t; // 残りは受け取らない（抜けると接続も閉じる）
     size += c.length;
-    // 見つかったら、残りは受け取らない（抜けると接続も閉じる）
-    if (/<\/title/i.test(text.slice(from))) { const t = findTitle(text); if (t) return t; }
     if (size > MAX_BYTES) break;
   }
   return '';

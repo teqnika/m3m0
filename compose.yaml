@@ -7,8 +7,9 @@ services:
     # m3m0 には認証がないため、初期設定ではこの PC からだけ開ける
     ports:
       - "${M3M0_BIND:-127.0.0.1}:${M3M0_PORT:-8080}:8080"
-    # その日のメモを AI で要約するときだけ、.env に書く
+    # 使うときだけ、.env に書く。M3M0_HOSTS は Cloudflare などを通して開くホスト名、CLOUDFLARE_ はその日のメモの AI の要約
     environment:
+      M3M0_HOSTS: "${M3M0_HOSTS:-}"
       CLOUDFLARE_ACCOUNT_ID: "${CLOUDFLARE_ACCOUNT_ID:-}"
       CLOUDFLARE_API_TOKEN: "${CLOUDFLARE_API_TOKEN:-}"
     volumes:
