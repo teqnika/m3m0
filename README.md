@@ -232,10 +232,11 @@ AI ができるのは次の3つです。メモの編集と削除の機能は用�
 ### 準備
 
 1. [Cloudflare のダッシュボード](https://dash.cloudflare.com/)で「Zero Trust」→「Access controls」→「Applications」を開きます。m3m0 の行の右の「…」から「Edit」を選びます。
+   - m3m0 の行がなく、すべての Worker をまとめて保護する設定（「All Workers」など）だけがあるときは、その設定を変えると、ほかの Worker にも影響します。[公開](#公開)の手順 3 と同じように m3m0 だけの保護を加え、できた行を選びます。サインインの方法と許可する人は、今までと同じにしてください。m3m0 だけの設定が[優先され](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#understand-access-hierarchy)、同じメールアドレスでサインインすれば、今のメモがそのまま見えます。
 2. 「Advanced settings」タブの「[Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)」をオンにします。
 3. 「Allowed redirect URIs」に、使う AI のアプリの URL を加えて保存します。Claude（Web、デスクトップ、スマホ）は `https://claude.ai/api/mcp/auth_callback` です。Claude Code で使うときは、「Allow localhost clients」をオンにします。
 4. m3m0 の画面を開き直します。
-5. Claude の設定の「コネクタ」で「カスタムコネクタを追加」を選び、`https://m3m0.<アカウントのサブドメイン>.workers.dev/mcp` を入力します。「連携」を押し、m3m0 と同じメールアドレスでサインインします。
+5. Claude の設定の「コネクタ」で「カスタムコネクタを追加」を選び、`https://m3m0.<アカウントのサブドメイン>.workers.dev/mcp` を入力します。独自のドメインで開いているときは、その URL の最後に `/mcp` を付けます。「連携」を押し、m3m0 と同じメールアドレスでサインインします。
 
 やめるときは、Claude でコネクタを削除し、Managed OAuth をオフにします。
 
