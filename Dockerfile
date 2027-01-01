@@ -1,7 +1,7 @@
 FROM node:26-alpine
 WORKDIR /app
 COPY m3m0.html ./
-COPY server/server.js server/common.js server/memos.js server/page.js server/client.js server/titles.js server/get.js server/summary.js server/icon.png ./server/
+COPY server/server.js server/common.js server/memos.js server/page.js server/client.js server/titles.js server/get.js server/summary.js server/mcp.js server/icon.png ./server/
 RUN mkdir /data && chown node:node /data
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080 M3M0_DATA=/data
 USER node

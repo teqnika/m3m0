@@ -1,7 +1,8 @@
 // MCP サーバー。Claude などの AI から、メモの検索、読み取り、追加をできるようにする。編集と削除は用意しない。
+// Docker 版（server.js）と Cloudflare Workers 版（worker/worker.js）で共通に使う。
 // 通信は Streamable HTTP（POST /mcp）。セッションを持たず、1回の要求に JSON を1つ返す。
 // initialize で始める版（LEGACY）と、要求ごとに版を示す版（MODERN）の両方に応える
-const { fail, isObject } = require('../server/common.js');
+const { fail, isObject } = require('./common.js');
 
 const MODERN = '2026-07-28', LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'], VERSIONS = [MODERN, ...LEGACY];
 const META = 'io.modelcontextprotocol/';
@@ -45,9 +46,6 @@ const clock = (zone, t) => {
     .formatToParts(t).map(x => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 };
-function isZone(v) {
-  try { return typeof v === 'string' && v.length <= 64 && !!clock(v, 0); } catch { return false; }
-}
 
 /* ツール。引数の間違いは wrong で投げ、AI が直せるように、理由をツールの結果として返す */
 const wrong = message => Object.assign(new Error(message), { wrong: true });
@@ -171,8 +169,8 @@ function handle(m, header, context) {
 }
 
 // 別のサイトのページからの要求を断る。AI のアプリはサーバーから送るため、Origin を付けない
-function checkOrigin(origin, url) {
-  if (origin && origin !== new URL(url).origin) throw fail(403, 'forbidden_origin');
+function checkOrigin(origin, host) {
+  if (origin && (!URL.canParse(origin) || new URL(origin).host !== host)) throw fail(403, 'forbidden_origin');
 }
 
-module.exports = { handle, isZone, checkOrigin };
+module.exports = { handle, checkOrigin };

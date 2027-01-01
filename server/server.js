@@ -5,8 +5,9 @@ const http = require('node:http');
 const { isIP } = require('node:net');
 const { join, resolve } = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { HEAD, fail, checkHead, parse } = require('./common.js');
+const { HEAD, ZONE, fail, checkHead, parse } = require('./common.js');
 const { get } = require('./get.js');
+const mcp = require('./mcp.js');
 const { SCHEMA, createStore, imagePath } = require('./memos.js');
 const buildPage = require('./page.js');
 const { summarize, rest } = require('./summary.js');
@@ -66,7 +67,7 @@ function checkHost(host = '') {
 const routes = {
   'GET /': (req, res) => send(res, 200, 'text/html; charset=utf-8', page.html, { 'Content-Security-Policy': page.csp }),
   'GET /healthz': (req, res) => { store.rev(); send(res, 200, 'text/plain', 'ok'); },
-  'GET /api/posts': (req, res) => json(res, 200, { ...store.all(), ai: !!ai }), // ai: 要約を使えるか
+  'GET /api/posts': (req, res) => { store.zone(req.headers[ZONE]); json(res, 200, { ...store.all(), ai: !!ai }); }, // ai: 要約を使えるか
   'POST /api/posts': async (req, res) => {
     const v = await read(req);
     json(res, 200, store.put(v));
@@ -76,6 +77,11 @@ const routes = {
   'GET /api/images': (req, res) => json(res, 200, store.missing()),
   'POST /api/images': async (req, res) => json(res, 200, store.addImages(await read(req))),
   'POST /api/summary': async (req, res) => json(res, 200, await summarize(ai, store.day((await read(req)).day))),
+  // AI のアプリからの接続。画面と同じく認証はない
+  'POST /mcp': async (req, res) => {
+    const { status, body } = mcp.handle(await read(req), name => req.headers[name], { store, zone: store.zone(), version: page.version });
+    if (body) json(res, status, body); else res.writeHead(status, HEAD).end();
+  },
   'GET /api/events': (req, res) => {
     res.writeHead(200, { ...HEAD, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
     res.write(`data: ${store.rev()}\n\n`);
@@ -87,12 +93,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const path = req.url.split('?')[0];
     if (!checkHost(req.headers.host)) {
-      if (path.startsWith('/api/')) throw fail(403, 'host_not_allowed');
+      if (path.startsWith('/api/') || path === '/mcp') throw fail(403, 'host_not_allowed');
       return send(res, 403, 'text/plain; charset=utf-8', 'm3m0: This host name is not allowed.\nAdd it to M3M0_HOSTS in .env, then run "docker compose up -d".\n');
     }
     const image = req.method === 'GET' && imagePath(path);
     const bytes = image && store.image(image[1], !!image[2]);
     if (bytes) return send(res, 200, 'image/jpeg', bytes);
+    if (path === '/mcp') {
+      mcp.checkOrigin(req.headers.origin, req.headers.host.toLowerCase());
+      if (req.method !== 'POST') return res.writeHead(405, { ...HEAD, Allow: 'POST' }).end();
+    }
     const route = routes[`${req.method} ${path}`];
     if (!route) throw fail(404, 'not_found');
     await route(req, res);
