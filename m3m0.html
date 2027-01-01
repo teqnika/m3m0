@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-P6BHqs4yzQ+OY9Omd34JRBnO/U6zFfF/cUbEcPpxOz0='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-/91f5OensBX/5YBgV0ugrwv3g+McXF7TSxVBEAo5igM='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -229,7 +229,7 @@ form{position:relative}
 <p id="net" role="status" hidden></p>
 <div class="pics" data-pics="draft"></div>
 <div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.23.0 (5d3db1a)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.24.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
@@ -790,6 +790,18 @@ async function loadDraft(){
   keepDraft(v);
 }
 
+/* 共有の受け取り。iPhone のショートカットなどが、「#」の後に share=文章 を付けて開く（README を参照）。
+   「#」より後はサーバーに送られないため、ログに残らない。ほかのサイトのリンクからも開けるため、自動では投稿せず、入力欄に足すだけにする */
+function takeShare(){
+  const m=location.hash.match(/^#share=(.*)$/);if(!m)return;
+  history.replaceState(null,'',location.href.split('#')[0]); // 再読み込みで、もう一度足さない
+  let x=m[1];try{x=decodeURIComponent(x)}catch{} // エンコードされていなければ、そのまま使う
+  x=x.replace(/\r\n?/g,'\n').trim();if(!x)return;
+  setDraft([$('draft').value.trimEnd(),x].filter(Boolean).join('\n'));
+  $('draft').focus();toast('Shared text added. Press Post to save it.',null,'',true);
+}
+window.addEventListener('hashchange',takeShare);
+
 /* 操作 */
 const grow=()=>{const d=$('draft');d.style.height='44px';d.style.height=Math.max(44,d.scrollHeight)+'px';$('send').disabled=!d.value.trim()&&!draftPics.length||!writable||adding>0};
 const setDraft=v=>{$('draft').value=v;keepDraft(v);grow()};
@@ -1042,7 +1054,7 @@ setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!do
 m3m0.toast=toast;
 
 /* 起動 */
-draw();loadDraft();
+draw();loadDraft().then(takeShare);
 (async()=>{
   const slow='Memos have not loaded yet. Reload the page.',timer=setTimeout(()=>note(slow),10000);
   const finish=()=>{clearTimeout(timer);loaded=true};
