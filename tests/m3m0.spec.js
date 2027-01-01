@@ -189,9 +189,20 @@ test('共有された文章を、書きかけの下書きを残して入力欄�
   // 開いたままのタブに届いたときと、エンコードされていないとき
   await p.evaluate(() => { location.hash = 'share=100%'; });
   await expect(p.locator('#draft')).toHaveValue('100%');
-  await p.evaluate(() => { location.hash = 'share=%20'; });
-  await expect.poll(() => p.url()).toBe(URL_);
+  // 空のときは、設定の間違いに気づけるように知らせる
+  for (const hash of ['share=%20', 'share=', 'Share']) {
+    await p.evaluate(h => { document.querySelector('#toast').hidden = true; location.hash = h; }, hash);
+    await expect(p.locator('#toast')).toContainText('The shared text was empty');
+    expect(p.url()).toBe(URL_);
+  }
   await expect(p.locator('#draft')).toHaveValue('100%');
+});
+
+test('IndexedDB の応答がなくても、共有された文章が入力欄に入る', async ({ context }) => {
+  const p = await context.newPage();
+  await p.addInitScript(() => { indexedDB.databases = () => new Promise(() => {}); });
+  await p.goto(`${URL_}#share=${encodeURIComponent('共有した文章')}`);
+  await expect(p.locator('#draft')).toHaveValue('共有した文章');
 });
 
 test('localStorage が空に見えても、下書きと最終バックアップ日が残る', async ({ page }) => {
