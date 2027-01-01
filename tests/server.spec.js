@@ -254,11 +254,11 @@ test('iPhone のホーム画面に追加すると全画面で開き、アイコ�
   expect(size).toEqual(['data:image/png;base64,', 180, 180]);
 });
 
-test('サインインの期限が切れたらボタンを表示し、サインインし直しても下書きが残る', async ({ context }) => {
+for (const [name, answer] of [['', { status: 302, headers: { location: 'https://login.test/' } }], ['（Managed OAuth の 401）', { status: 401, headers: { 'www-authenticate': 'Bearer' }, body: '' }]]) test(`サインインの期限が切れたらボタンを表示し、サインインし直しても下書きが残る${name}`, async ({ context }) => {
   const page = await open(context);
   await post(page, '残るメモ');
-  // Cloudflare Access と同じく、すべての要求をサインイン画面に転送する
-  const login = r => r.fulfill({ status: 302, headers: { location: 'https://login.test/' } });
+  // Cloudflare Access と同じく、すべての要求をサインイン画面に転送するか、断る
+  const login = r => r.fulfill(answer);
   await page.route(`${url}/**`, login);
   await page.locator('#draft').fill('送れないメモ');
   await page.locator('#send').click();
@@ -272,6 +272,7 @@ test('サインインの期限が切れたらボタンを表示し、サイン�
   await expect(page.locator('#draft')).toHaveValue('送れないメモ');
   await page.locator('#send').click();
   await expect(body(page)).toHaveText(['残るメモ', '送れないメモ']);
+  errors = errors.filter(e => !/401/.test(e));
 });
 
 test('幅の狭い画面では下の表示をメニューに移し、つながらないときだけ入力欄の上に出す', async ({ context }) => {
@@ -635,6 +636,109 @@ test('Cloudflare Access が渡すユーザー情報を読める', async ({ conte
   await expect(page.locator('#who')).toHaveText('Signed in as dev@example.com');
   await post(page, 'メモ');
   expect((await posts()).map(p => p.u)).toEqual(['dev@example.com']);
+});
+
+/* AI からの利用（MCP）。Workers 版だけの機能 */
+const V = '2026-07-28';
+const rpc = (email, method, params, headers = {}) => fetch(`${url}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(email !== null && { Cookie: `test-user=${encodeURIComponent(email)}` }), ...headers } });
+const use = async (email, name, args) => {
+  const { result } = await (await rpc(email, 'tools/call', { name, arguments: args })).json();
+  return result.isError ? result.content[0].text : JSON.parse(result.content[0].text);
+};
+
+test('AI からメモを検索、追加でき、画面にすぐ反映し、ほかの人のメモは見せない', async ({ browser }) => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  expect(await use(A, 'add_memo', { text: '早すぎる' })).toContain('time zone'); // 画面を一度も開いていない
+  const a = await signedIn(browser, A);
+  await post(a, '会議の資料 #仕事');
+  await as(B, '/api/restore', { posts: [{ ...old, id: 'b', x: 'B の会議' }] });
+  const found = await use(A, 'search_memos', { query: '会議' });
+  expect(found.memos.map(p => p.text)).toEqual(['会議の資料 #仕事']);
+  const { added } = await use(A, 'add_memo', { text: 'AI の返信', reply_to: found.memos[0].id });
+  expect(added.date).toBe('2026-03-10'); // 返信先と同じ日
+  await expect(body(a)).toHaveText(['会議の資料 #仕事', 'AI の返信']);
+  const made = (await use(A, 'add_memo', { text: 'https://site.test/article?id=1&x=2' })).added;
+  const jp = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts().map(p => [p.type, p.value]));
+  expect(made.date).toBe(`${jp.year}-${jp.month}-${jp.day}`); // 端末と同じタイムゾーンの今日
+  const saved = await (await as(A, '/api/posts')).json();
+  expect(saved.posts.map(p => p.u)).toEqual([A, A, A]);
+  expect(saved.titles).toEqual({}); // AI が書いた URL は開かない
+  expect((await use(B, 'search_memos', { query: 'メモ 会議' })).memos).toEqual([]);
+  expect((await use(B, 'read_memos', { from: '2026-03-10' })).memos.map(p => p.text)).toEqual(['B の会議']);
+});
+
+test('サインインしていない人と、別のサイトからは、AI の接続を使えない', async () => {
+  test.skip(!workers(), 'Workers 版だけの機能');
+  await as(A, '/api/restore', { posts: [old] });
+  for (const email of [null, '']) expect((await rpc(email, 'tools/list')).status).toBe(403);
+  expect((await rpc(A, 'tools/list', {}, { Origin: 'https://evil.test' })).status).toBe(403);
+  expect((await rpc(A, 'tools/list', {}, { 'Content-Type': 'text/plain' })).status).toBe(415);
+  for (const method of ['GET', 'DELETE']) expect((await fetch(`${url}/mcp`, { method })).status).toBe(405);
+  const r = await rpc(A, 'tools/list', { _meta: { 'io.modelcontextprotocol/protocolVersion': V } }, { 'MCP-Protocol-Version': V, 'Mcp-Method': 'tools/list' });
+  expect(r.status).toBe(200);
+  expect((await r.json()).result.tools.map(t => t.name)).toEqual(['search_memos', 'read_memos', 'add_memo']);
+});
+
+test('MCP の新旧の版に応え、間違った要求とツールの引数を断る', async () => {
+  test.skip(workers(), '実行環境によらない');
+  const { DatabaseSync } = require('node:sqlite');
+  const { SCHEMA, createStore } = require('../server/memos.js');
+  const { handle, isZone } = require('../worker/mcp.js');
+  const db = new DatabaseSync(':memory:');
+  db.exec(SCHEMA);
+  const store = createStore({ rows: (q, ...v) => db.prepare(q).all(...v), transaction: f => { db.exec('BEGIN'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } } }, () => {});
+  const context = { store, user: A, zone: 'Asia/Tokyo', version: '9.9.9', now: Date.parse('2026-03-10T23:30:00Z') };
+  const send = (method, params, headers = {}, id = 1) => handle({ jsonrpc: '2.0', ...(id !== null && { id }), method, params }, k => headers[k] ?? null, context);
+  const run = (name, args) => { const { result } = send('tools/call', { name, arguments: args }).body; return result.isError ? result.content[0].text : JSON.parse(result.content[0].text); };
+  // initialize で始める版
+  expect(send('initialize', { protocolVersion: '2025-06-18' }).body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'm3m0', version: '9.9.9' } });
+  expect(send('initialize', { protocolVersion: '2099-01-01' }).body.result.protocolVersion).toBe('2025-11-25');
+  expect(send('notifications/initialized', undefined, {}, null)).toEqual({ status: 202 });
+  expect(send('tools/list', undefined, { 'mcp-protocol-version': '2025-11-25' }).body.result).not.toHaveProperty('resultType');
+  expect(send('resources/list')).toMatchObject({ status: 200, body: { error: { code: -32601 } } });
+  // 要求ごとに版を示す版
+  const now = (method, params, headers) => send(method, { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': V } }, { 'mcp-protocol-version': V, 'mcp-method': method, ...headers });
+  expect(now('server/discover').body.result).toMatchObject({ resultType: 'complete', supportedVersions: expect.arrayContaining([V, '2025-11-25']), cacheScope: 'private' });
+  expect(now('tools/call', { name: 'read_memos' }, { 'mcp-name': '=?base64?cmVhZF9tZW1vcw==?=' }).status).toBe(200);
+  expect(now('tools/call', { name: 'read_memos' }, { 'mcp-name': 'add_memo' })).toMatchObject({ status: 400, body: { error: { code: -32020 } } });
+  expect(now('tools/list', {}, { 'mcp-method': undefined })).toMatchObject({ status: 400, body: { error: { code: -32020 } } });
+  expect(send('tools/list', {}, { 'mcp-protocol-version': V })).toMatchObject({ status: 400, body: { error: { code: -32020 } } });
+  expect(send('tools/list', {}, { 'mcp-protocol-version': '1900-01-01' })).toMatchObject({ status: 400, body: { error: { code: -32022, data: { requested: '1900-01-01' } } } });
+  for (const m of ['initialize', 'ping', 'x']) expect(now(m)).toMatchObject({ status: 404, body: { error: { code: -32601 } } });
+  for (const m of [{}, { jsonrpc: '2.0', id: 1, method: 1 }, { jsonrpc: '2.0', id: {}, method: 'ping' }, { jsonrpc: '2.0', id: 1, method: 'ping', params: [] }]) expect(handle(m, () => null, context).status).toBe(400);
+  // 追加。UTC では前日でも、利用者の今日と時刻になる
+  const { id, ...added } = run('add_memo', { text: '１行目\r\nＡＢＣ #仕事' }).added;
+  expect(added).toEqual({ date: '2026-03-11', time: '08:30' });
+  const reply = run('add_memo', { text: '返信', reply_to: id }).added;
+  run('add_memo', { text: 'abc 別の日', date: '2026-03-01' });
+  expect(store.all().posts.find(p => p.id === id)).toEqual({ id, day: '2026-03-11', t: context.now, h: '08:30', d: '2026-03-11', x: '１行目\nＡＢＣ #仕事', u: A });
+  expect(run('read_memos', {})).toEqual({ today: '2026-03-11', total: 2, memos: expect.arrayContaining([{ id: reply.id, date: '2026-03-11', time: '08:30', reply_to: id, text: '返信' }]) });
+  expect(run('read_memos', { from: '2026-03-01' }).memos[0]).toMatchObject({ date: '2026-03-01', written_on: '2026-03-11' });
+  expect(run('search_memos', { query: 'abc' }).memos.map(p => p.date)).toEqual(['2026-03-11', '2026-03-01']);
+  expect(run('search_memos', { query: 'abc　#仕事' }).total).toBe(1);
+  expect(run('search_memos', { query: 'abc', to: '2026-03-10' }).total).toBe(1);
+  const first = run('search_memos', { query: 'abc', limit: 1 });
+  expect(run('search_memos', { query: 'abc', limit: 1, offset: first.next_offset })).toMatchObject({ total: 2, memos: [{ date: '2026-03-01' }] });
+  // 間違いは、AI が直せるように理由を返し、何も保存しない
+  const n = store.all().posts.length;
+  for (const [name, args, message] of [
+    ['add_memo', {}, 'required'], ['add_memo', { text: ' ' }, 'empty'], ['add_memo', { text: 1 }, 'not valid'], ['add_memo', { text: 'x'.repeat(100001) }, 'too long'],
+    ['add_memo', { text: 'x', date: '2026-02-30' }, 'real date'], ['add_memo', { text: 'x', reply_to: 'none' }, 'no memo'], ['add_memo', { text: 'x', reply_to: reply.id }, `"${id}"`],
+    ['add_memo', { text: 'x', constructor: 'x' }, 'Unknown'], ['search_memos', { query: '　' }, 'empty'], ['search_memos', { query: 'x', limit: 0 }, 'not valid'],
+    ['read_memos', { from: '2026-03-02', to: '2026-03-01' }, 'after'],
+  ]) expect(run(name, args), JSON.stringify(args).slice(0, 80)).toContain(message);
+  expect(send('tools/call', { name: 'delete_memo' }).body.error.code).toBe(-32602);
+  expect(store.all().posts).toHaveLength(n);
+  // 多すぎるときは分け、長すぎる1件は切って知らせる
+  store.merge({ posts: [0, 1, 2].map(i => ({ id: `long${i}`, day: '2026-02-01', t: i, h: '08:00', x: 'あ'.repeat(i ? 15000 : 25000) })) });
+  const long = run('read_memos', { from: '2026-02-01' });
+  expect([long.memos.length, long.memos[0].text.length, long.next_offset]).toEqual([1, 20000, 1]);
+  expect(long.memos[0].text_cut).toContain('25000');
+  expect(['Asia/Tokyo', 'UTC', '', 'x/y', null, 'A'.repeat(65)].map(isZone)).toEqual([true, true, false, false, false, false]);
+  context.zone = '';
+  expect(run('add_memo', { text: 'x' })).toContain('time zone');
+  expect(run('search_memos', { query: '返信' }).total).toBe(1);
 });
 
 test('ポートが使用中でも、テスト用の Workers 版を起動し直せる', async () => {

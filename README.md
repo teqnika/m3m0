@@ -132,7 +132,7 @@ Cloudflare Access でサインインした人のメールアドレスごとに�
 
 [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) と [Workers Traces](https://developers.cloudflare.com/workers/observability/traces/) を有効にしています。[Cloudflare のダッシュボード](https://dash.cloudflare.com/?to=/:account/workers-and-pages)で「m3m0」を選び、「Observability」を開くと見られます。
 
-- ログには、アクセスごとの記録（日時、m3m0 の URL、結果、IP アドレスやブラウザの種類などのヘッダ）と、エラーが残ります。メモの本文、画像の内容、投稿した URL、AI の要約は残しません。画像を表示すると、画像ごとの番号を含む m3m0 の URL は残りますが、サインインした本人以外は開けません。
+- ログには、アクセスごとの記録（日時、m3m0 の URL、結果、IP アドレスやブラウザの種類などのヘッダ）と、エラーが残ります。画面を開いた端末のタイムゾーンも含みます。メモの本文、画像の内容、AI とのやり取りの内容、投稿した URL、AI の要約は残しません。画像を表示すると、画像ごとの番号を含む m3m0 の URL は残りますが、サインインした本人以外は開けません。
 - トレースには、処理ごとの時間と結果、おおよその地域、ブラウザの種類などが残ります。
 - **トレースには、タイトルを取得するために開いた、メモの中の URL も残ります。** 「?」より後は除きますが、ホスト名とパスは残ります。知っている人だけが開ける共有リンクなど、残したくない URL は「`」で囲むと開かないため、残りません。
 - Cookie や認証のヘッダの値は、Cloudflare が伏せて記録します。
@@ -179,6 +179,40 @@ Cloudflare Access でサインインした人のメールアドレスごとに�
   CLOUDFLARE_ACCOUNT_ID=アカウントID
   CLOUDFLARE_API_TOKEN=APIトークン
   ```
+
+## AI からの利用（Cloudflare Workers 版）
+
+Claude などの AI から、「今週のメモを探して」「これを今日のメモに書いて」のように頼めます。[MCP](https://modelcontextprotocol.io/) に対応した AI のアプリで使えます。Docker 版と単体版では使えません。
+
+AI ができるのは次の3つです。メモの編集と削除の機能は用意していません。
+
+| ツール | 内容 |
+| --- | --- |
+| `search_memos` | すべての日のメモと返信を、文字やタグで検索する |
+| `read_memos` | 1日分、または期間を指定してメモを読む |
+| `add_memo` | メモや返信を追加する |
+
+- 使えるのは、サインインした本人のメモだけです。Cloudflare Access で制限していない m3m0 では使えません。
+- AI が追加したメモは、開いている画面にすぐ反映し、投稿者にはサインインした人を記録します。
+- 追加したメモの日付と時刻は、最後に m3m0 の画面を開いた端末のタイムゾーンに合わせます。1.23.0 以降の画面を一度も開いていないと追加できません。
+- 画像は、枚数だけを AI に伝えます。
+- AI が追加したメモの中の URL は、タイトルを取得しません。画面で編集して保存すると取得します。
+
+### 準備
+
+1. [Cloudflare のダッシュボード](https://dash.cloudflare.com/)で「Zero Trust」→「Access controls」→「Applications」を開きます。m3m0 の行の右の「…」から「Edit」を選びます。
+2. 「Advanced settings」タブの「[Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)」をオンにします。
+3. 「Allowed redirect URIs」に、使う AI のアプリの URL を加えて保存します。Claude（Web、デスクトップ、スマホ）は `https://claude.ai/api/mcp/auth_callback` です。Claude Code で使うときは、「Allow localhost clients」をオンにします。
+4. m3m0 の画面を開き直します。
+5. Claude の設定の「コネクタ」で「カスタムコネクタを追加」を選び、`https://m3m0.<アカウントのサブドメイン>.workers.dev/mcp` を入力します。「連携」を押し、m3m0 と同じメールアドレスでサインインします。
+
+やめるときは、Claude でコネクタを削除し、Managed OAuth をオフにします。
+
+### 注意
+
+- **AI が読んだメモの内容は、その AI のサービスに送られます。**
+- **接続した AI のアプリは、Cloudflare からは本人と同じ権限を受け取ります。** 上の3つの機能に限られるのは、m3m0 が AI に見せる範囲です。信頼できるアプリだけを「Allowed redirect URIs」に加えてください。
+- ほかから写した文章など、メモの中に AI への指示が書かれていると、AI がそれに従うおそれがあります。AI がメモを追加するときは、内容を確かめてから許可してください。
 
 ## 画像
 
@@ -290,6 +324,7 @@ PC では画面の一番下に出る、保存先、サインイン中のユー�
 - Docker 版は、許可したホスト名以外で開かれたときは、メモを読み書きさせません（[設定](#設定)の `M3M0_HOSTS`）。
 - ユーザー名を含む URL など、行き先を見間違えやすいものはリンクにしません。
 - サーバー版のサーバーは、「AI Summary」を押したときだけ、その日のメモを Cloudflare Workers AI に送ります。
+- Workers 版は、[AI からの利用](#ai-からの利用cloudflare-workers-版)を設定すると、AI が読んだメモの内容を、その AI のアプリに返します。設定しなければ、AI のアプリからは使えません。
 - 暗号化はしていません。ディスクの暗号化（FileVault / BitLocker）を併用してください。
 - PCに保存した別のHTMLファイルを同じブラウザで開くと、そのHTMLから単体版のメモを読み書きできます（Chromium で確認）。ブラウザの仕様のため、m3m0 では防げません。
   出どころの分からないHTMLファイルを、m3m0と同じブラウザのプロファイルで開かないでください。

@@ -16,15 +16,18 @@ function signIn(){
   const b=document.createElement('button');b.type='button';b.className='link';b.textContent='Sign in';b.onclick=()=>location.reload();
   return b;
 }
-// Cloudflare のサインインの期限が切れると、サインイン画面に転送される。追わずに、サインインのボタンを表示する
+// Cloudflare のサインインの期限が切れると、サインイン画面に転送される。追わずに、サインインのボタンを表示する。
+// Cloudflare の Managed OAuth を使うと、転送の代わりに 401 が返ることがある
 function expired(r){
-  if(r.type!=='opaqueredirect')return false;
+  if(r.type!=='opaqueredirect'&&r.status!==401)return false;
   out=true;clearTimeout(retry);es?.close();es=null;status(false);
   return true;
 }
+// AI からメモを追加するとき（Workers 版）に、この端末と同じ日付と時刻を付けるために送る
+const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'';
 async function call(path,data){
   let r;
-  try{r=await fetch(path,{redirect:'manual',...(data&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,user})})})}catch{throw{code:'offline'}}
+  try{r=await fetch(path,{redirect:'manual',...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,user})}:{headers:{'M3M0-Time-Zone':zone()}})})}catch{throw{code:'offline'}}
   if(expired(r))throw{code:'signed_out'};
   let j;try{j=await r.json()}catch{throw{code:'offline'}}
   if(j?.code==='user_changed')changed(); // 別のタブで、別のユーザーとしてサインインし直した。そのユーザーのメモを読み直す
