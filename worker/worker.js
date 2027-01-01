@@ -2,18 +2,16 @@
 // 認証は Cloudflare Access に任せる。サインインした人のメールアドレスごとに、メモを別の Durable Object に分ける。
 import { DurableObject } from 'cloudflare:workers';
 import common from '../server/common.js';
+import mcp from '../server/mcp.js';
 import memos from '../server/memos.js';
 import summary from '../server/summary.js';
 import titles from '../server/titles.js';
-import mcp from './mcp.js';
 import page from './page.gen.js';
 
-const { HEAD, fail, checkHead, parse } = common;
+const { HEAD, ZONE, fail, checkHead, parse } = common;
 const { SCHEMA, createStore, imagePath } = memos;
 const encoder = new TextEncoder();
 const USER = 'm3m0-auth-user'; // Worker から Durable Object に、サインイン中のユーザーを伝えるヘッダ。名前に auth を含むと、Workers Logs がメールアドレスを伏せる
-const ZONE = 'm3m0-time-zone'; // 画面が送る、利用者のタイムゾーン（Asia/Tokyo など）
-const VERSION = page.html.match(/id="version">v([\d.]+)/)?.[1] ?? '0';
 const LIMIT = 16 * 2 ** 20; // 1回の送信の上限。メモリの上限（128 MB）に収める。画面は大きな復元を分けて送る
 const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { ...HEAD, 'Content-Type': 'application/json' } });
 
@@ -51,7 +49,6 @@ export class Memos extends DurableObject {
     const { sql } = ctx.storage;
     sql.exec(SCHEMA);
     sql.exec('CREATE TABLE IF NOT EXISTS owner(email TEXT NOT NULL) STRICT');
-    sql.exec('CREATE TABLE IF NOT EXISTS zone(name TEXT NOT NULL) STRICT');
     this.sql = sql;
     this.store = createStore({
       rows: (q, ...values) => sql.exec(q, ...values.map(v => v instanceof Uint8Array ? v.buffer : v)).toArray(),
@@ -69,22 +66,6 @@ export class Memos extends DurableObject {
     return email;
   }
 
-  // 利用者のタイムゾーン。最後に画面を開いた端末のものを覚え、AI がメモを追加するときの日付と時刻に使う
-  zone(name) {
-    const now = this.sql.exec('SELECT name FROM zone').toArray()[0]?.name ?? '';
-    if (!name || name === now || !mcp.isZone(name)) return now;
-    try {
-      this.ctx.storage.transactionSync(() => {
-        this.sql.exec('DELETE FROM zone');
-        this.sql.exec('INSERT INTO zone VALUES(?)', name);
-      });
-      return name;
-    } catch (e) { // 容量がいっぱいでも、メモは読めるようにする
-      console.error('m3m0:', e);
-      return now;
-    }
-  }
-
   async fetch(req) {
     const user = decodeURIComponent(req.headers.get(USER) || '');
     // 画面が表示しているユーザーと、サインイン中のユーザーが違うときは、別の人のメモに書き込まないように断る
@@ -99,7 +80,7 @@ export class Memos extends DurableObject {
       if (bytes) return new Response(bytes, { headers: { ...HEAD, 'Content-Type': 'image/jpeg' } });
       switch (`${req.method} ${pathname}`) {
         case 'GET /api/posts':
-          this.zone(req.headers.get(ZONE));
+          this.store.zone(req.headers.get(ZONE));
           return json(200, { ...this.store.all(), user, ai: !!this.ai }); // ai: 要約を使えるか
         case 'POST /api/posts': {
           const v = await take(), result = this.store.put(v, user);
@@ -112,7 +93,7 @@ export class Memos extends DurableObject {
         case 'POST /api/summary': return json(200, await summary.summarize(this.ai, this.store.day((await take()).day)));
         case 'GET /api/events': return this.events();
         case 'POST /mcp': {
-          const { status, body } = mcp.handle(await read(req), name => req.headers.get(name), { store: this.store, user, zone: this.zone(), version: VERSION });
+          const { status, body } = mcp.handle(await read(req), name => req.headers.get(name), { store: this.store, user, zone: this.store.zone(), version: page.version });
           return body ? json(status, body) : new Response(null, { status, headers: HEAD });
         }
       }
@@ -149,9 +130,9 @@ export class Memos extends DurableObject {
 }
 
 let owner = ''; // 前からあるメモの持ち主。一度決まると変わらないため、覚えておく
-// AI のアプリからの接続（worker/mcp.js）。誰のメモかがわからないときは使わせない
+// AI のアプリからの接続（server/mcp.js）。誰のメモかがわからないときは使わせない
 async function connect(req, env, access) {
-  mcp.checkOrigin(req.headers.get('origin'), req.url);
+  mcp.checkOrigin(req.headers.get('origin'), new URL(req.url).host);
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { ...HEAD, Allow: 'POST' } });
   if (!access) throw fail(403, 'no_user');
   return api(req, env, access);

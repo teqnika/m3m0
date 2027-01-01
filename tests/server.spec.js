@@ -225,6 +225,7 @@ test('許可していないホスト名で開くと、メモを読み書きさ�
   for (const h of ['evil.test', 'evil.test:8080', 'localhost.evil.test', '127.0.0.1.evil.test', 'evil.test@127.0.0.1', 'x.memo.example.com', '1234']) {
     expect((await ask(h, '/api/posts')).status, h).toBe(403);
     expect(await ask(h, '/api/posts', memo), h).toEqual({ status: 403, text: '{"code":"host_not_allowed"}' });
+    expect((await ask(h, '/mcp', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')).status, h).toBe(403);
     expect((await ask(h, '/')).text, h).toContain('M3M0_HOSTS');
   }
   expect(await posts()).toEqual([]);
@@ -638,7 +639,7 @@ test('Cloudflare Access が渡すユーザー情報を読める', async ({ conte
   expect((await posts()).map(p => p.u)).toEqual(['dev@example.com']);
 });
 
-/* AI からの利用（MCP）。Workers 版だけの機能 */
+/* AI からの利用（MCP） */
 const V = '2026-07-28';
 const rpc = (email, method, params, headers = {}) => fetch(`${url}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(email !== null && { Cookie: `test-user=${encodeURIComponent(email)}` }), ...headers } });
@@ -680,11 +681,38 @@ test('サインインしていない人と、別のサイトからは、AI の�
   expect((await r.json()).result.tools.map(t => t.name)).toEqual(['search_memos', 'read_memos', 'add_memo']);
 });
 
+test('Docker 版でも AI からメモを検索、追加でき、画面にすぐ反映し、再起動しても残る', async ({ context }) => {
+  test.skip(workers(), 'Workers 版は、ユーザーごとの確認と一緒に調べる');
+  expect(await use(null, 'add_memo', { text: '早すぎる' })).toContain('time zone'); // 画面を一度も開いていない
+  const page = await open(context);
+  await post(page, '会議の資料 #仕事');
+  const { memos: [memo] } = await use(null, 'search_memos', { query: '会議' });
+  const { added } = await use(null, 'add_memo', { text: 'AI の返信 https://site.test/article?id=1&x=2', reply_to: memo.id });
+  expect(added.date).toBe('2026-03-10'); // 返信先と同じ日
+  await expect(body(page)).toHaveCount(2);
+  await expect(body(page).last()).toContainText('AI の返信');
+  const { port } = new URL(url);
+  await stop('SIGKILL');
+  await start(port);
+  expect((await use(null, 'add_memo', { text: '再起動の後' })).added.date).toMatch(/^\d{4}-\d\d-\d\d$/); // タイムゾーンも残る
+  const all = await (await api('/api/posts')).json();
+  expect(all.posts).toHaveLength(3);
+  expect(all.titles).toEqual({}); // AI が書いた URL は開かない
+  // 別のサイトのページ、事前確認なしで送れる形式、POST 以外を断る
+  for (const Origin of ['https://evil.test', 'null']) expect((await rpc(null, 'tools/list', {}, { Origin })).status, Origin).toBe(403);
+  expect((await rpc(null, 'tools/list', {}, { Origin: url })).status).toBe(200);
+  expect((await rpc(null, 'tools/list', {}, { 'Content-Type': 'text/plain' })).status).toBe(415);
+  for (const method of ['GET', 'DELETE']) expect((await fetch(`${url}/mcp`, { method })).status).toBe(405);
+  const { version } = (await (await rpc(null, 'initialize', { protocolVersion: '2025-11-25' })).json()).result.serverInfo;
+  await expect(page.locator('#version')).toContainText(`v${version} `);
+  errors = errors.filter(e => !/Failed to load resource|ERR_/.test(e)); // 切断中のエラーは想定どおり
+});
+
 test('MCP の新旧の版に応え、間違った要求とツールの引数を断る', async () => {
   test.skip(workers(), '実行環境によらない');
   const { DatabaseSync } = require('node:sqlite');
-  const { SCHEMA, createStore } = require('../server/memos.js');
-  const { handle, isZone } = require('../worker/mcp.js');
+  const { SCHEMA, createStore, isZone } = require('../server/memos.js');
+  const { handle } = require('../server/mcp.js');
   const db = new DatabaseSync(':memory:');
   db.exec(SCHEMA);
   const store = createStore({ rows: (q, ...v) => db.prepare(q).all(...v), transaction: f => { db.exec('BEGIN'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } } }, () => {});

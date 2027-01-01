@@ -3,6 +3,7 @@ const HEAD = {
   // no-transform: 途中の Cloudflare などに HTML を書き換えさせない（書き換えると CSP のハッシュと合わなくなる）
   'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
 };
+const ZONE = 'm3m0-time-zone'; // 画面が送る、利用者のタイムゾーン（Asia/Tokyo など）のヘッダ
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -17,4 +18,4 @@ function parse(text) {
   throw fail(400, 'invalid_argument');
 }
 
-module.exports = { HEAD, fail, isObject, checkHead, parse };
+module.exports = { HEAD, ZONE, fail, isObject, checkHead, parse };

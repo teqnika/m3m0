@@ -4,6 +4,7 @@
 !server/client.js
 !server/common.js
 !server/summary.js
+!server/mcp.js
 !server/memos.js
 !server/page.js
 !server/titles.js

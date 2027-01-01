@@ -26,5 +26,5 @@ module.exports = function buildPage() {
   const old = html.match(/<meta http-equiv="Content-Security-Policy" content="[^"]+">/);
   if (!old) throw new Error('m3m0.html に CSP がありません');
   once(old[0], `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
-  return { html, csp: `${csp}; frame-ancestors 'none'` };
+  return { html, version: html.match(/id="version">v([\d.]+)/)?.[1] ?? '0', csp: `${csp}; frame-ancestors 'none'` };
 };

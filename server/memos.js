@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY, small BLOB NOT NULL, data
 CREATE TABLE IF NOT EXISTS uses(post TEXT NOT NULL, image TEXT NOT NULL, PRIMARY KEY(post, image)) STRICT;
 CREATE INDEX IF NOT EXISTS uses_image ON uses(image);
 CREATE TABLE IF NOT EXISTS unused(image TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS zone(name TEXT NOT NULL) STRICT;
 INSERT OR IGNORE INTO meta VALUES('rev', 0);`;
 
 /* 入力の確認。m3m0.html の復元（valid）と同じ条件 */
@@ -29,6 +30,9 @@ function clean(p, day) {
   return o;
 }
 const version = p => p.e || p.t;
+function isZone(v) {
+  try { return str(v) && v.length <= 64 && !!new Intl.DateTimeFormat('en-US', { timeZone: v }); } catch { return false; }
+}
 
 /* 画像。画面が縮小した JPEG だけを受け取る。1行の上限（Durable Objects は 8 MB）に収める */
 const KEEP = 864e5; // どのメモにも使われなくなった画像を残す時間。「Undo」で戻せるように、すぐには消さない
@@ -96,6 +100,18 @@ function createStore({ rows, transaction }, notify) {
     },
     all: () => ({ rev: rev(), posts: rows('SELECT id, day, json FROM posts').map(p => ({ ...JSON.parse(p.json), id: p.id, day: p.day })),
       titles: Object.fromEntries(rows('SELECT url, title FROM titles').map(r => [r.url, r.title])) }),
+    // 利用者のタイムゾーン。最後に画面を開いた端末のものを覚え、AI がメモを追加するときの日付と時刻に使う。name がなければ、覚えているものを返すだけ
+    zone(name) {
+      const now = rows('SELECT name FROM zone')[0]?.name ?? '';
+      if (!name || name === now || !isZone(name)) return now;
+      try {
+        transaction(() => { rows('DELETE FROM zone'); rows('INSERT INTO zone VALUES(?)', name); });
+        return name;
+      } catch (e) { // 容量がいっぱいでも、メモは読めるようにする
+        console.error('m3m0:', e);
+        return now;
+      }
+    },
     untitled: ids => ids.flatMap(id => { const old = titled(id); return linksOf(id).filter(u => !old.includes(u)).map(url => ({ id, url })); }),
     // 取得している間に、メモが消されたり URL が変わったりしていたら、保存しない
     setTitles(list) {
@@ -165,4 +181,4 @@ function createStore({ rows, transaction }, notify) {
 // 画像の URL（/api/images/id と /api/images/id/small）。違う URL なら null
 const imagePath = path => path.match(/^\/api\/images\/([\w-]{1,64})(\/small)?$/);
 
-module.exports = { SCHEMA, createStore, imagePath };
+module.exports = { SCHEMA, createStore, imagePath, isZone };
