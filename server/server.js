@@ -2,6 +2,7 @@
 // 認証はない。アクセスできる人は、手前（Cloudflare など）で制限する。
 const { mkdirSync } = require('node:fs');
 const http = require('node:http');
+const { isIP } = require('node:net');
 const { join, resolve } = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { HEAD, fail, checkHead, parse } = require('./common.js');
@@ -55,6 +56,13 @@ async function read(req) {
   for await (const c of req) { size += c.length; if (size > LIMIT) throw fail(413, 'invalid_argument'); parts.push(c); }
   return parse(Buffer.concat(parts));
 }
+// 開いてよいホスト名。悪意のあるサイトが、自分のドメインの行き先をこのサーバーに変えてメモを読み書きするのを防ぐ（DNS リバインディング）。
+// IP アドレスは、ドメインではないためこの方法に使えない。localhost と IP アドレスのほかは、M3M0_HOSTS に書いたものだけを許可する
+const hosts = new Set(['localhost', ...(process.env.M3M0_HOSTS || '').toLowerCase().split(/[\s,]+/).map(h => h.replace(/^https?:\/\//, '').replace(/[:\/].*$/, '')).filter(Boolean)]);
+function checkHost(host = '') {
+  const [, v6, name] = host.toLowerCase().match(/^(?:\[([\da-f:.]+)\]|([\w.-]+))(?::\d+)?$/) || [];
+  return v6 ? isIP(v6) === 6 : !!name && (isIP(name) === 4 || hosts.has(name));
+}
 const routes = {
   'GET /': (req, res) => send(res, 200, 'text/html; charset=utf-8', page.html, { 'Content-Security-Policy': page.csp }),
   'GET /healthz': (req, res) => { store.rev(); send(res, 200, 'text/plain', 'ok'); },
@@ -77,7 +85,12 @@ const routes = {
 };
 const server = http.createServer(async (req, res) => {
   try {
-    const path = req.url.split('?')[0], image = req.method === 'GET' && imagePath(path);
+    const path = req.url.split('?')[0];
+    if (!checkHost(req.headers.host)) {
+      if (path.startsWith('/api/')) throw fail(403, 'host_not_allowed');
+      return send(res, 403, 'text/plain; charset=utf-8', 'm3m0: This host name is not allowed.\nAdd it to M3M0_HOSTS in .env, then run "docker compose up -d".\n');
+    }
+    const image = req.method === 'GET' && imagePath(path);
     const bytes = image && store.image(image[1], !!image[2]);
     if (bytes) return send(res, 200, 'image/jpeg', bytes);
     const route = routes[`${req.method} ${path}`];

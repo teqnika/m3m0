@@ -3,7 +3,7 @@
 const { test, expect } = require('playwright/test');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { createServer } = require('node:http');
+const { createServer, request } = require('node:http');
 const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -211,6 +211,26 @@ test('不正な入力と別のサイトからの書き込みを受け付けず�
   expect((await api('/../server/server.js')).status).toBe(404);
 });
 
+test('許可していないホスト名で開くと、メモを読み書きさせず、設定の方法を表示する', async () => {
+  test.skip(workers(), 'Workers 版は、Cloudflare に登録したホスト名でしか開けない');
+  await stop();
+  await start(0, { M3M0_HOSTS: 'https://Memo.example.com/, other.example.com' });
+  const ask = (host, path, body) => new Promise((ok, ng) => {
+    request(url + path, { method: body ? 'POST' : 'GET', headers: { Host: host, 'Content-Type': 'application/json' } }, async r => {
+      let text = ''; for await (const c of r) text += c;
+      ok({ status: r.statusCode, text });
+    }).on('error', ng).end(body);
+  });
+  const memo = JSON.stringify({ day: '2026-03-10', base: {}, posts: { a: { t: T, h: '08:00', x: '混入' } } });
+  for (const h of ['evil.test', 'evil.test:8080', 'localhost.evil.test', '127.0.0.1.evil.test', 'evil.test@127.0.0.1', 'x.memo.example.com', '1234']) {
+    expect((await ask(h, '/api/posts')).status, h).toBe(403);
+    expect(await ask(h, '/api/posts', memo), h).toEqual({ status: 403, text: '{"code":"host_not_allowed"}' });
+    expect((await ask(h, '/')).text, h).toContain('M3M0_HOSTS');
+  }
+  expect(await posts()).toEqual([]);
+  for (const h of ['localhost:8080', 'LOCALHOST', '127.0.0.1', '192.168.1.5:8080', '[::1]:8080', 'memo.example.com', 'MEMO.example.com:443', 'other.example.com']) expect((await ask(h, '/api/posts')).status, h).toBe(200);
+});
+
 test('途中で書き換えられず、通信先が自分自身だけのページを返す', async () => {
   const r = await fetch(url), csp = r.headers.get('content-security-policy');
   expect(csp).toContain("connect-src 'self'");
@@ -364,6 +384,15 @@ test('タイトルの読み取りが、壊れたページや大きなページ�
   for (const s of ['<!--', '<script>', '<title ', '<svg>']) {
     const t = Date.now();
     findTitle(s.repeat(3e5));
+    expect(Date.now() - t, s).toBeLessThan(2000);
+  }
+  // 細かく分けて届いても、読み直しを繰り返さず、同じタイトルになる
+  const read = (body, n) => fetchTitle('https://a.test/', async () => ({ status: 200, type: 'text/html', cancel() {}, body: (async function* () { for (let i = 0; i < body.length; i += n) yield body.subarray(i, i + n); })() }));
+  const page = Buffer.from('<!-- <title>違う</title> --><style></style><noscript><title>違う</title></noscript><script>"</title>"</script><TITLE\nid="a"> 記事の&amp;<b>名前 </TITLE><title>違う</title>');
+  for (let n = 1; n <= page.length; n++) expect(await read(page, n), `${n} バイトずつ`).toBe('記事の&<b>名前');
+  for (const s of ['<style></style></title>', '<!--</title>', '<title ></title', '<title></titl']) {
+    const t = Date.now();
+    await read(Buffer.from(s.repeat(1e6 / s.length)), 23);
     expect(Date.now() - t, s).toBeLessThan(2000);
   }
   let hops = 0;
