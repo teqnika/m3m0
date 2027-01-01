@@ -43,6 +43,7 @@
 - 投稿者は、メモの `u` にメールアドレスで記録する。サーバーが付け、編集しても変えない。
 - Workers 版は Workers Logs と Workers Traces を有効にしている（利用者の決定）。URL、ヘッダ、`console` の出力が Cloudflare に残るため、メモの内容や個人情報を入れない。トレースには外部に開いた URL も残るので、`redact_query_string` を外さない。
 - 変更の通知は Server-Sent Events。WebSocket は、Worker 単位の Cloudflare Access を使うと 403 になるため使わない。
+- 共有された文章は、URL の `#share=` で受け取る（`takeShare`）。ほかのサイトのリンクからも開けるため、自動では投稿しない。「?」の後に入れると Workers Logs に残るため、必ず「#」の後で受け取る。
 - 日付はローカル日付の `YYYY-MM-DD` で扱う。`toISOString()` は日付がずれるため、日付を決めるのには使わない。
 - ユーザー名やホスト名の `%` を含む URL は、見た目と行き先が異なるおそれがあるため、リンクにしない。
 - タグは本文の「#タグ」から画面で作り、別には保存しない。タグの条件は `INLINE` の `[#\uff03]` で始まる選択肢にある。URL の前後に `#` があっても、`titles.js` の `links` と同じ URL がリンクになるようにする。

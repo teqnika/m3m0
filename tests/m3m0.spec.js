@@ -167,6 +167,33 @@ test('書きかけの下書きが再読み込み後も残る', async ({ page }) 
   await expect(draft(page)).toHaveValue('書きかけ');
 });
 
+test('共有された文章を、書きかけの下書きを残して入力欄に足し、自動では投稿しない', async ({ page, context }) => {
+  await page.locator('#draft').fill('書きかけ');
+  const text = '記事 <b>100%</b> & #仕事\r\nhttps://example.com/a%2Fb?q=1&r=%E3%81%82#x';
+  const p = await context.newPage();
+  p.on('pageerror', e => errors.push(String(e)));
+  p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await p.clock.setFixedTime(at('09:06'));
+  await p.goto(`${URL_}#share=${encodeURIComponent(text)}`);
+  const all = `書きかけ\n${text.replace('\r', '')}`;
+  await expect(p.locator('#draft')).toHaveValue(all);
+  await expect(p.locator('#toast')).toContainText('Press Post');
+  await expect(p.locator('#send')).toBeEnabled();
+  await expect(cards(p)).toHaveCount(0);
+  expect(p.url()).toBe(URL_);
+  await p.reload(); // 2回は足さない
+  await expect(p.locator('#draft')).toHaveValue(all);
+  await p.locator('#send').click();
+  await expect(body(p)).toContainText('記事 <b>100%</b> & #仕事');
+  await expect(body(p).locator('a')).toHaveAttribute('href', 'https://example.com/a%2Fb?q=1&r=%E3%81%82#x');
+  // 開いたままのタブに届いたときと、エンコードされていないとき
+  await p.evaluate(() => { location.hash = 'share=100%'; });
+  await expect(p.locator('#draft')).toHaveValue('100%');
+  await p.evaluate(() => { location.hash = 'share=%20'; });
+  await expect.poll(() => p.url()).toBe(URL_);
+  await expect(p.locator('#draft')).toHaveValue('100%');
+});
+
 test('localStorage が空に見えても、下書きと最終バックアップ日が残る', async ({ page }) => {
   await breakLocalStorage(page);
   await page.reload();
