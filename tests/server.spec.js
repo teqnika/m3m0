@@ -657,7 +657,7 @@ test('AI からメモを検索、追加でき、画面にすぐ反映し、ほ�
   expect(found.memos.map(p => p.text)).toEqual(['会議の資料 #仕事']);
   const { added } = await use(A, 'add_memo', { text: 'AI の返信', reply_to: found.memos[0].id });
   expect(added.date).toBe('2026-03-10'); // 返信先と同じ日
-  await expect(body(a)).toHaveText(['会議の資料 #仕事AI の返信']);
+  await expect(body(a)).toHaveText(['会議の資料 #仕事', 'AI の返信']);
   const made = (await use(A, 'add_memo', { text: 'https://site.test/article?id=1&x=2' })).added;
   const jp = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts().map(p => [p.type, p.value]));
   expect(made.date).toBe(`${jp.year}-${jp.month}-${jp.day}`); // 端末と同じタイムゾーンの今日
