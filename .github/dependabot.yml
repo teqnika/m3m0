@@ -1,0 +1,14 @@
+# GitHub Actions のアクションを、コミット番号で固定したまま新しい版に更新する。
+# playwright と wrangler は版をそろえて手動で上げるため、ここには入れない（脆弱性の修正は GitHub の設定で受け取る）。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # 乗っ取られた版をすぐに取り込まないよう、公開から 7 日待つ
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
