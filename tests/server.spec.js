@@ -479,6 +479,13 @@ test('その日のメモだけを AI に送り、要約をコピー、投稿で�
     expect(await page.evaluate(() => ['main', 'header', '#summary'].filter(s => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth; }))).toEqual([]);
     await page.locator('#summary [data-s=close]').click();
     await expect(page.locator('#summary')).toBeHidden();
+    // 狭い画面では、隠しているボタンを開いて押すと、ボタンを隠して要約を表示する
+    await page.locator('#more').click();
+    await page.locator('#sum').click();
+    await expect(page.locator('#bar')).toBeHidden();
+    await expect(text).toContainText('会議');
+    await page.locator('#summary [data-s=close]').click();
+    await expect(page.locator('#more')).toBeFocused();
   } finally { close(); }
 });
 

@@ -642,6 +642,57 @@ test('狭い画面では、メニューの中のタグを選ぶと閉じて絞�
   await expect(cards(page)).toHaveCount(1);
 });
 
+test('狭い画面では、検索欄とボタンを普段は隠し、日付の横のボタンで開く', async ({ page, context }) => {
+  const more = page.getByRole('button', { name: 'Search and actions' }), q = page.locator('#q'), bar = page.locator('#bar');
+  await expect(bar).toBeVisible();
+  await expect(page.locator('#more')).toBeHidden(); // 広い画面では、いつも出しておく
+  await page.setViewportSize({ width: 360, height: 700 });
+  await post(page, '牛乳 #買い物');
+  await post(page, '会議');
+  await expect(bar).toBeHidden();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  // キーボードでも開閉できる
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(bar).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(q).toBeFocused();
+  // 文字を消しても隠さず、閉じると検索をやめて元の日に戻る
+  await q.fill('会議');
+  await expect(cards(page)).toHaveCount(1);
+  await q.fill('');
+  await expect(q).toBeVisible();
+  await q.fill('会議');
+  await more.click();
+  await expect(bar).toBeHidden();
+  await expect(q).toHaveValue('');
+  await expect(cards(page)).toHaveCount(2);
+  // ボタンを押すと、処理をしてから隠す
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await more.click();
+  await page.locator('#copy').click();
+  await expect(page.locator('#toast')).toContainText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('会議');
+  await expect(bar).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  expect((await download(page, '#save')).text).toContain('会議');
+  await expect(bar).toBeHidden();
+  // タグで絞り込んでいる間は検索欄を出し、元の日に戻ると隠す
+  await body(page).getByRole('button', { name: '#買い物' }).click();
+  await expect(q).toHaveValue('#買い物');
+  await expect(q).toBeVisible();
+  await page.locator('#now').click();
+  await expect(bar).toBeHidden();
+  await expect(cards(page)).toHaveCount(2);
+  // 再読み込みすると、隠した状態から始まる
+  await more.click();
+  await page.reload();
+  await expect(cards(page)).toHaveCount(2);
+  await expect(bar).toBeHidden();
+});
+
 test('.md で書き出せる', async ({ page }) => {
   await post(page, '朝のメモ');
   const day = await download(page, '#save');
@@ -847,7 +898,12 @@ for (const width of [360, 1000]) for (const colorScheme of ['light', 'dark']) {
       return bad;
     });
     expect(await check()).toEqual([]);
-    if (width === 360) await page.keyboard.press('Escape');
+    if (width === 360) {
+      await page.keyboard.press('Escape');
+      await page.locator('#more').click(); // 隠している検索欄とボタンも確かめる
+      await expect(page.locator('#bar')).toBeVisible();
+      expect(await check()).toEqual([]);
+    }
     // 通知は入力欄に重ならない
     await page.locator('[data-a=del]').click();
     await expect(page.locator('#ask')).toBeVisible();
