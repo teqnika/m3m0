@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-dWFV2lkMJfEKjBcPnpFBuzpcACi2w1SuO0mASkPaU5M='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-xqy38jxwt7gWNuQiIW8eTRQDltSKBCD6K9qVsKaxl6g='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -113,9 +113,10 @@ h1{margin:0;font-size:clamp(23px,3.4vw,34px);font-weight:400;line-height:1.2;dis
 h1 small{font:14px "Noto Sans JP",sans-serif;color:var(--sub)}
 .nav{display:flex;align-items:center;gap:6px}
 .nav button{flex:none}
-#prev,#next{width:44px;height:44px;border-radius:6px;display:grid;place-items:center;color:var(--teal)}
-#prev:hover,#next:hover{background:var(--bg)}
-#prev{margin-left:-12px}#now{margin-left:auto}
+#prev,#next,#more{width:44px;height:44px;border-radius:6px;display:grid;place-items:center;color:var(--teal)}
+#prev:hover,#next:hover,#more:hover{background:var(--bg)}
+#prev{margin-left:-12px}#now,#now[hidden]+#more{margin-left:auto}#more[aria-expanded=true]{background:var(--bg);box-shadow:inset 0 0 0 1px var(--teal)}
+@media(min-width:641px){#more{display:none}}
 .nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:640px){.nav{gap:0}#now{padding:0 8px;font-size:13px}h1{display:block;font-size:20px;white-space:nowrap}h1 small{display:block;font-size:13px}}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -204,7 +205,8 @@ footer{max-width:860px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:5px;f
 aside footer{margin:0;padding:10px 16px 12px;border-top:1px solid #ffffff33;color:#bfe0e1}
 aside #about{margin:0}aside .link{color:#fff;text-decoration:underline;text-underline-offset:4px}
 @media(min-width:641px){#net{display:none}}
-@media(max-width:640px){#q{flex-basis:100%}.bar .btn{flex:1 0 auto;padding:0 6px}#summary{max-height:26vh}}
+/* 幅の狭い画面では、検索欄とボタンを普段は隠し、#more で開く */
+@media(max-width:640px){header:not(.more) .bar{display:none}#q{flex-basis:100%}.bar .btn{flex:1 0 auto;padding:0 6px}#summary{max-height:26vh}}
 form{position:relative}
 #toast{position:absolute;right:16px;bottom:calc(100% + 10px);background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;max-width:calc(100% - 32px)}
 #toast button{height:40px;padding:0 10px;font-weight:700;text-decoration:underline;white-space:nowrap}
@@ -219,8 +221,8 @@ form{position:relative}
 <main>
 <header>
 <div class="top1"><button id="open" popovertarget="menu" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><p id="brand">m3m0</p><label>Theme<select id="theme" autocomplete="off"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
-<div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button></div>
-<div class="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="sum" hidden>AI Summary</button><button class="btn" id="copy">Copy to Clipboard</button><button class="btn" id="save">Export</button></div>
+<div class="nav"><button id="prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1><span id="title" class="num"></span><small id="count"></small></h1><button id="next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button class="btn" id="now">Today</button><button id="more" aria-label="Search and actions" title="Search and actions" aria-expanded="false" aria-controls="bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a6 6 0 1 0 12 0a6 6 0 1 0-12 0M13.5 15.5L17 19"/><path stroke-width="3" d="M21 5h.01M21 11h.01M21 17h.01"/></svg></button></div>
+<div class="bar" id="bar"><input type="search" id="q" placeholder="Search all days" aria-label="Search all days"><button class="btn" id="sum" hidden>AI Summary</button><button class="btn" id="copy">Copy to Clipboard</button><button class="btn" id="save">Export</button></div>
 <section id="summary" aria-label="AI summary" hidden><div class="top"><h2>AI summary</h2><button class="link" data-s="copy">Copy</button><button class="link" data-s="post" aria-label="Post summary as a memo">Post</button><button class="link" data-s="close">Close</button></div><p role="status"></p><div class="body" lang="ja"></div></section>
 </header>
 <section id="log" aria-label="Memos"><div id="empty"></div><div id="posts"></div></section>
@@ -229,7 +231,7 @@ form{position:relative}
 <p id="net" role="status" hidden></p>
 <div class="pics" data-pics="draft"></div>
 <div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.25.0 (6e631bd)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.26.0 (d0ff5cf)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
@@ -648,7 +650,12 @@ function search({on,text}){
 // 表示が変わる値をまとめたもの。同じなら、カードを作り直さない
 const signature=p=>JSON.stringify([[p,...p.re].map(c=>[c.id,c.x,pics(c),titlesIn(c.x),c.e||0,by(c),edit?.id===c.id]),reply===p.id,shown.has(p.id)]);
 let seen='';
+// 狭い画面の検索欄とボタン。隠れたまま絞り込みが続かないよう、検索中は必ず出す
+let more=false; // #more で開いている間は true
+function drawMore(){const on=more||!!$('q').value;document.querySelector('header').classList.toggle('more',on);$('more').ariaExpanded=on}
+const clearQ=()=>{if($('q').value){$('q').value='';more=false}}; // 検索をやめたら、また隠す
 function drawPosts(force){ // force:手元の操作による再描画。それ以外は入力中のカードを作り直さない
+  drawMore();
   const cond=query(),{q}=cond,k=cur(),log=$('log'),box=$('posts');
   const hits=q?search(cond):threads(k);
   const old=new Map([...box.children].map(e=>[e.dataset.id,e]));
@@ -689,7 +696,7 @@ function drawDays(){
   if(n.dataset.h!==o){n.innerHTML=o;n.dataset.h=o;if(f)n.querySelector(`[data-day="${f}"]`)?.focus()}
 }
 const draw=()=>{countTags();drawDays();drawPosts()};
-function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;$('q').value='';draw();showDay()}
+function open(k){if(!isDay(k))return;sel=k===today?null:k;edit=reply=null;clearQ();draw();showDay()}
 const showDay=()=>$('days').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'}); // 一覧の中の、表示中の日
 const step=n=>open(ymd(shift(cur(),n)));
 
@@ -756,7 +763,7 @@ $('summary').onclick=async e=>{
     try{await postSummary(k,s.text)}catch(e){s.busy=false;return failed(e)}
   }
   if(sums.get(k)===s)sums.delete(k);
-  drawSum();if(k===cur())$('sum').focus();
+  drawSum();if(k===cur())$(narrow.matches&&!more?'more':'sum').focus();
 };
 
 /* 下書きの保存。file:// では localStorage がまれに空に見え、その間に書いた値も残らない（Chromium 159 で確認）。
@@ -811,7 +818,7 @@ async function send(){
   if(l.length>MAX)return toast(`Up to ${MAX} images per memo`);
   tick();
   const n=new Date(),k=cur();
-  draftPics=[];setDraft('');drawTray('draft');note('');if($('q').value){$('q').value='';draw()}
+  draftPics=[];setDraft('');drawTray('draft');note('');if($('q').value){clearQ();draw()}
   $('log').scrollTop=$('log').scrollHeight;
   try{await put(k,newId(n),{...now(n),x,...(l.length&&{i:l})});if(l.length)keepPics();$('log').scrollTop=$('log').scrollHeight}
   catch(e){draftPics=[...l,...draftPics];drawTray('draft');const typed=$('draft').value;setDraft([x,typed].filter(Boolean).join('\n'));failed(e)}
@@ -833,11 +840,16 @@ const place=()=>{shut();$(narrow.matches?'menu':'form').append(foot)};
 narrow.addEventListener('change',place);place();
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('now').onclick=()=>open(today);
 $('jump').onchange=e=>{if(e.target.value)open(e.target.value);e.target.value=''};
-$('q').oninput=()=>{edit=reply=null;drawPosts()};
+const filter=()=>{edit=reply=null;drawPosts()};
+$('q').oninput=()=>{more=true;filter()}; // 文字をすべて消しても、入力の途中で隠さない
+$('more').onclick=()=>{if(!more&&!$('q').value){more=true;return drawMore()}more=false;if($('q').value){clearQ();filter()}else drawMore()};
+// ボタンを押したら隠し、下に出る内容を見えるようにする
+$('bar').addEventListener('click',e=>{if(narrow.matches&&e.target.closest('button')){more=false;drawMore();$('more').focus()}});
 // メモの中のタグと、一覧のタグ。一覧で選択中のタグをもう一度押すと、絞り込みをやめて元の日に戻る
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag]');if(!b)return;
-  $('q').value=b.ariaPressed==='true'?'':'#'+b.dataset.tag;$('q').oninput();
+  if(b.ariaPressed==='true')clearQ();else $('q').value='#'+b.dataset.tag;
+  filter();
 });
 /* 画像の追加。ボタン、貼り付け、ドラッグのどれでも、書いている場所に付ける */
 let addTo='draft';
