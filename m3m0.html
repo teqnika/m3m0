@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ytfK3AsM0oHoiqMApZOs7dFhTtkCCw9S8aTWgT+a9dc=' 'sha256-xqy38jxwt7gWNuQiIW8eTRQDltSKBCD6K9qVsKaxl6g='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hlM1CvFa1JVfaj18/UKu+xZyr2LrzYyfuEfoV2tpgJk=' 'sha256-ZmpathYEpNdUhJAX+1m/jkohEyyBDr1uvGHh3LpFyA8=' 'sha256-fvF93/MIAyNmlpHsnXbaBOInM6fLdr8GSXFx38ztUOY='; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>m3m0</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -231,7 +231,7 @@ form{position:relative}
 <p id="net" role="status" hidden></p>
 <div class="pics" data-pics="draft"></div>
 <div class="box"><button type="button" class="add" data-add="draft" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01"/></svg></button><textarea id="draft" lang="ja" rows="1" aria-label="New memo"></textarea><button class="btn on" id="send">Post</button></div>
-<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.26.0 (d0ff5cf)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
+<footer><p id="hint">Ctrl / ⌘ + Enter to post, Enter for a new line. Last backup: <span id="last"></span></p><p id="usage">IndexedDB usage: <span id="used">Checking…</span></p><p id="who" hidden></p><p id="about"><span>© 2026 3x4and2</span> · <span id="version">v1.27.0 (dev)</span> · <a href="https://github.com/teqnika/m3m0/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> · <a href="https://github.com/teqnika/m3m0" target="_blank" rel="noopener noreferrer">GitHub</a></p></footer>
 <input type="file" id="file" accept="image/*" multiple hidden aria-label="Add images">
 <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
 </form>
@@ -324,7 +324,7 @@ async function put(day,posts){
   bus?.postMessage(1);
 }
 async function save(filename,...data){
-  const f=new File(data,filename,{type:filename.endsWith('.json')?'application/json':'text/markdown'});
+  const f=new File(data,filename,{type:{json:'application/json',zip:'application/zip'}[filename.split('.').pop()]||'text/markdown'});
   // iPhone のホーム画面から開いたときは、ダウンロードすると元の画面に戻れなくなることがあるため、共有メニューから保存する
   if(navigator.standalone&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]});
   const a=document.createElement('a');a.href=URL.createObjectURL(f);
@@ -707,15 +707,57 @@ const split=x=>{
   if(!t.trim()||i<1||/^\s*([-*+] |\d+[.)] |>|```|~~~)/.test(t))return['',x];
   return[' '+t.trim().replace(/^#{1,6} +/,''),l.slice(i).join('\n')];
 };
-function memoMd(p,i){ // i:スレッドの中の順番。0 は親のメモ
-  if(isSum(p))return`${SUMMARY}\n\n${p.x.split('\n').slice(1).join('\n').trimStart()}\n`;
-  const[title,x]=split(p.x),l=late(p),n=pics(p).length;
-  return`${i?'###':'##'} ${p.h}${l?` (${l})`:''}${title}\n\n${[x,n&&`(${num(n,'image')})`].filter(Boolean).join('\n\n')}\n`; // 画像は、数だけを書く
+// i:スレッドの中の順番。0 は親のメモ。names:画像の id から、一緒に書き出すファイル名を引く表。ないときは、画像の数だけを書く
+function memoMd(p,i,names){
+  const ids=pics(p),n=ids.length,sum=isSum(p),l=late(p);
+  const[title,x]=sum?['',p.x.split('\n').slice(1).join('\n').trimStart()]:split(p.x);
+  const images=names?ids.map(id=>names.has(id)?`![Image](${names.get(id)})`:'(Image not found)'):n?[`(${num(n,'image')})`]:[];
+  return`${sum?SUMMARY:`${i?'###':'##'} ${p.h}${l?` (${l})`:''}${title}`}\n\n${[x,...images].filter(Boolean).join('\n\n')}\n`;
 }
-const toMd=k=>`# ${k} (${wd(k)})\n\n`+threads(k).flatMap(p=>[p,...p.re].map(memoMd)).join('\n');
-async function save(filename,data){
-  try{await memos.save(filename,data);toast(`Saved ${filename}`)}
-  catch(e){if(e?.name!=='AbortError')toast('Could not save. Use Copy to Clipboard instead.')}
+const toMd=(k,list=threads(k),names)=>`# ${k} (${wd(k)})\n\n`+list.flatMap(p=>[p,...p.re].map((p,i)=>memoMd(p,i,names))).join('\n');
+// ZIP を作る。JPEG は圧縮しても小さくならないため、どのファイルもそのまま入れる。files は [名前（英数字だけ）, Blob] の一覧
+const CRC=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=n&1?n>>>1^0xedb88320:n>>>1;return n});
+const pack=(sizes,...v)=>{const b=new DataView(new ArrayBuffer([...sizes].reduce((n,s)=>n+ +s,0)));let at=0;v.forEach((v,i)=>{if(sizes[i]==='4')b.setUint32(at,v,true);else b.setUint16(at,v,true);at+=+sizes[i]});return b};
+async function zip(files){
+  const d=new Date(),time=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1,date=d.getFullYear()-1980<<9|d.getMonth()+1<<5|d.getDate();
+  const out=[],dir=[];let at=0,len=0;
+  for(const[name,b]of files){
+    let c=-1;for(const v of new Uint8Array(await b.arrayBuffer()))c=c>>>8^CRC[(c^v)&255];
+    const info=[20,0,0,time,date,~c,b.size,b.size,name.length,0];
+    out.push(pack('42222244422',0x04034b50,...info),name,b);
+    dir.push(pack('42222224442222244',0x02014b50,20,...info,0,0,0,0,at),name);
+    at+=30+name.length+b.size;len+=46+name.length;
+  }
+  if(at+len>=2**32||files.length>=65535)throw new Error('too large'); // この形の ZIP の上限。超えると壊れたファイルになる
+  return[...out,...dir,pack('42222442',0x06054b50,0,0,files.length,files.length,len,at,0)];
+}
+// メモを書き出す。画像があるときは、Markdown と画像を ZIP にまとめる
+let exporting=false;
+async function save(name,ks){
+  if(exporting)return;exporting=true;
+  const failed=()=>toast('Could not save. Use Copy to Clipboard instead.');
+  const ids=new Map();let filename=`${name}.md`,data,lost=0;
+  try{
+    const all=ks.map(k=>[k,threads(k)]); // 画像を集める間にメモが変わっても、押したときの内容を書き出す
+    for(const[k,l]of all){let n=0;for(const id of l.flatMap(p=>[p,...p.re]).flatMap(pics))if(!ids.has(id))ids.set(id,`images/${k}-${++n}.jpg`)}
+    const files=[],names=ids.size?new Map():undefined;let n=0;
+    for(const[id,file]of ids){
+      if(n++%5===0)toast(`Preparing export… ${n-1} / ${num(ids.size,'image')}`,null,'',true);
+      try{files.push([file,await memos.image(id)]);names.set(id,file)}catch(e){if(e?.code!=='not_found')throw e;lost++}
+    }
+    data=[all.map(([k,l])=>toMd(k,l,names)).join('\n---\n\n')];
+    if(files.length){data=await zip([[filename,new Blob(data)],...files]);filename=`${name}.zip`}
+  }catch(e){console.warn('m3m0:',e);return failed()}finally{exporting=false}
+  const write=async again=>{
+    try{await memos.save(filename,...data)}
+    catch(e){
+      if(e?.name==='AbortError'){if(ids.size)toast('Export canceled');return} // 共有メニューを閉じた。「Preparing export…」を残さない
+      // 画像を集める間に時間がたつと、iPhone は共有メニューを開かない。もう一度押してもらう
+      return e?.name==='NotAllowedError'&&!again?toast('Export is ready',()=>write(true),'Save'):failed();
+    }
+    toast(`Saved ${filename}${lost?`. ${num(lost,'image')} not found`:''}`);
+  };
+  return write();
 }
 // http:// で開いたサーバー版では navigator.clipboard を使えないため、以前からの方法でコピーする
 function copyOld(t){const f=document.activeElement,e=document.createElement('textarea');e.value=t;e.style.position='fixed';document.body.append(e);e.select();let ok=false;try{ok=document.execCommand('copy')}catch{}e.remove();f?.focus();return ok}
@@ -962,8 +1004,8 @@ area.addEventListener('touchend',e=>{
 });
 area.addEventListener('touchcancel',drop);
 $('copy').onclick=()=>clip(toMd(cur()));
-$('save').onclick=()=>save(`${cur()}.md`,toMd(cur()));
-$('all').onclick=()=>save(`m3m0-all-${today}.md`,keys().map(toMd).join('\n---\n\n'));
+$('save').onclick=()=>save(cur(),[cur()]);
+$('all').onclick=()=>save(`m3m0-all-${today}`,keys());
 $('posts').oninput=e=>{if(e.target.id==='editbox'&&edit)edit.x=e.target.value;if(e.target.id==='replybox'&&reply)rd[reply]=e.target.value};
 $('posts').onkeydown=e=>{const b={editbox:['ok','cancel'],replybox:['rsend','rcancel']}[e.target.id];if(!b)return;if(combo(e)){e.preventDefault();act(b[0],e.target)}else if(e.key==='Escape'&&!e.isComposing)act(b[1],e.target)};
 $('posts').onchange=e=>{

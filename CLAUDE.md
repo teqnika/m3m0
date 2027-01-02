@@ -30,6 +30,7 @@
 - メモは IndexedDB（`m3m0-memos` の `posts`）に1投稿1件で保存する。下書きと最終バックアップ日は、localStorage と IndexedDB（`m3m0-settings`）の両方に置き、新しいほうを使う。`file://` では localStorage がまれに空に見え、書いた値も残らないため。テーマは localStorage と IndexedDB（`m3m0-settings`）の両方に置く。
 - 画像は、画面で縮小した JPEG（大小の2つ）を、メモとは別に保存する。メモは画像の id を `i` に持つ。`<canvas>` で描き直すことで位置情報などを除くため、元のファイルをそのまま保存しない。単体版は別のデータベース `m3m0-images` に置く。`m3m0-memos` の版を上げると、1.18.0 以前のタブがメモを開けなくなるため。どのメモにも使われない画像は、1日後に消す（単体版は `sweep`、サーバー版は `server/memos.js`）。
 - 投稿では画像をメモより先に保存する。復元ではメモを先に入れ、足りない画像だけを足す。バックアップでは画像を1枚1行で最後に並べ、1行ずつ読む。
+- 「Export」と「All .md」は、画像があるとき、画面の `zip` で Markdown と画像を無圧縮の ZIP にまとめる。ZIP の中の名前は英数字だけにし、画像の id は使わない。「Copy to Clipboard」には画像の数だけを書く。
 - サーバー版は、`server/page.js` が `m3m0.html` の保存層の前に `client.js` を差し込み、CSP を作り直す。Docker 版は起動時に、Workers 版は公開前（`worker/build.js`）に行う。`client.js` が `m3m0.store`（`all`、`put`、`merge`、`watch`、`addImages`、`image`、`missing`）を用意すると、保存層は IndexedDB の代わりにそれを使う。通信のコードは `m3m0.html` に入れない。画面の script は、どの版でも保存層が用意する `m3m0.memos`（`open`、`put`、`watch`、`save`、`addImages`、`image`）だけを通して保存する。
 - iPhone のホーム画面用の指定とアイコン（`server/icon.png`）は、`server/page.js` がサーバー版の画面にだけ加える。Cloudflare Access の後ろでは、iPhone がアイコンやマニフェストを別のファイルとして読めないことがあるため、画面の中に埋め込む。
 - 入力の確認と保存は `server/memos.js` にまとめ、2つのサーバー版で共通に使う。HTTP の要求の確認と共通のヘッダは `server/common.js` に置く。`server/` にファイルを足したら、`Dockerfile` と `.dockerignore` にも加える。保存は SQLite（Docker 版は `node:sqlite`、Workers 版は1つの Durable Object）。端末が最後に見た版（`e` か `t`）を一緒に送り、サーバーの版と違えば 409 を返して、黙って上書きしない。
