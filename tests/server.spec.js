@@ -874,6 +874,12 @@ test('単体版の画像をサーバー版に復元でき、その逆もでき�
     await expect(pics(p)).toHaveAttribute('src', /^blob:/);
     expect(await shown(pics(p))).toEqual([400]);
   }
+  // サーバーにある画像も、ZIP で書き出せる
+  const [zip] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()]);
+  expect(zip.suggestedFilename()).toMatch(/^\d{4}-\d\d-\d\d\.zip$/);
+  const bytes = readFileSync(await zip.path());
+  expect(bytes.includes('![Image](images/')).toBe(true);
+  expect(bytes.includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(true);
   await restore(page, saved);
   await expect(page.locator('#toast span')).toHaveText('Nothing to restore');
   expect(sent).toBe(2); // 画像1枚と、終わりの知らせ

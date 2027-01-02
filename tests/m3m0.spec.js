@@ -1,4 +1,5 @@
 const { test, expect } = require('playwright/test');
+const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
@@ -1237,14 +1238,81 @@ test('画像をバックアップから戻せ、途中で切れたファイル�
   }
 });
 
-test('書き出す Markdown には、画像の数だけを書く', async ({ page }) => {
+// 書き出した ZIP を展開する。壊れていないことは、Python の標準機能で確かめる
+function unzip(path) {
+  const code = 'import sys,zipfile,json,base64\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:[base64.b64encode(z.read(i)).decode(),list(i.date_time)] for i in z.infolist()}))';
+  const files = JSON.parse(execFileSync('python3', ['-I', '-c', code, path], { maxBuffer: 2 ** 26 }));
+  return Object.fromEntries(Object.entries(files).map(([k, [v, time]]) => [k, { data: Buffer.from(v, 'base64'), time }]));
+}
+async function exportZip(page, button) {
+  const [d] = await Promise.all([page.waitForEvent('download'), page.locator(button).click()]);
+  return { name: d.suggestedFilename(), files: unzip(await d.path()) };
+}
+
+test('画像があるメモは、Markdown と画像を ZIP で書き出す。コピーには画像の数だけを書く', async ({ page, context }) => {
   await attach(page, file(await picture(page)));
   await page.locator('#send').click();
   await expect(page.locator('#days i')).toHaveText('Image');
   await page.clock.setFixedTime(at('09:06'));
+  await attach(page, [file(await picture(page, 300)), file(await picture(page, 200))]);
+  await post(page, '写真');
+  const day = await exportZip(page, '#save');
+  await expect(page.locator('#toast span')).toHaveText('Saved 2026-03-10.zip');
+  expect(day.name).toBe('2026-03-10.zip');
+  expect(Object.keys(day.files)).toEqual(['2026-03-10.md', 'images/2026-03-10-1.jpg', 'images/2026-03-10-2.jpg', 'images/2026-03-10-3.jpg']);
+  expect(day.files['2026-03-10.md'].data.toString()).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\n![Image](images/2026-03-10-1.jpg)\n\n## 09:06\n\n写真\n\n![Image](images/2026-03-10-2.jpg)\n\n![Image](images/2026-03-10-3.jpg)\n');
+  expect(day.files['2026-03-10.md'].time).toEqual(await page.evaluate(() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), 0]; }));
+  // 大きいほうの画像が、対応する順番で入っている
+  const widths = await page.evaluate(l => Promise.all(l.map(async s => { const i = new Image(); i.src = URL.createObjectURL(m3m0.util.blob(s)); await i.decode(); return i.naturalWidth; })),
+    [1, 2, 3].map(n => day.files[`images/2026-03-10-${n}.jpg`].data.toString('base64')));
+  expect(widths).toEqual([400, 300, 200]);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.locator('#copy').click();
+  await expect(page.locator('#toast span')).toHaveText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\n(1 image)\n\n## 09:06\n\n写真\n\n(2 images)\n');
+
+  // すべての日。翌日にコピーして共通になった画像は、1つだけ入れる
+  await cards(page).nth(1).locator('[data-a=next]').first().click();
+  await expect(page.locator('#days button')).toHaveCount(2);
+  const all = await exportZip(page, '#all');
+  expect(all.name).toBe('m3m0-all-2026-03-10.zip');
+  expect(Object.keys(all.files)).toEqual(['m3m0-all-2026-03-10.md', ...Object.keys(day.files).slice(1)]);
+  const md = all.files['m3m0-all-2026-03-10.md'].data.toString();
+  expect(md).toContain('\n---\n\n# 2026-03-11 (Wed)');
+  expect(md.match(/images\/2026-03-10-2\.jpg/g)).toHaveLength(2);
+});
+
+test('画像が見つからないときも、残りを書き出して知らせる', async ({ page }) => {
+  const posts = { a: { t: at('08:00').getTime(), h: '08:00', x: '写真', i: ['gone'] } };
+  await restore(page, backup(posts));
+  await expect(cards(page)).toHaveCount(1);
+  const md = await download(page, '#save');
+  expect(md).toEqual({ name: '2026-03-10.md', text: '# 2026-03-10 (Tue)\n\n## 08:00\n\n写真\n\n(Image not found)\n' });
+  await expect(page.locator('#toast span')).toHaveText('Saved 2026-03-10.md. 1 image not found');
+});
+
+test('iPhone のホーム画面から画像を書き出すとき、共有メニューが開かなければ、もう一度押して保存できる', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.standalone = true;
+    navigator.canShare = () => true;
+    navigator.share = async ({ files: [f] }) => {
+      if (window.refuse) throw new DOMException('', window.refuse);
+      window.shared = [f.name, f.type];
+    };
+  });
+  await page.reload();
   await attach(page, file(await picture(page)));
   await post(page, '写真');
-  expect((await download(page, '#save')).text).toBe('# 2026-03-10 (Tue)\n\n## 09:05\n\n(1 image)\n\n## 09:06\n\n写真\n\n(1 image)\n');
+  await page.evaluate(() => { window.refuse = 'AbortError'; });
+  await page.locator('#save').click();
+  await expect(page.locator('#toast span')).toHaveText('Export canceled');
+  await page.evaluate(() => { window.refuse = 'NotAllowedError'; });
+  await page.locator('#save').click();
+  await expect(page.locator('#toast span')).toHaveText('Export is ready');
+  await page.evaluate(() => { window.refuse = ''; });
+  await page.locator('#toast button').click();
+  await expect(page.locator('#toast span')).toHaveText('Saved 2026-03-10.zip');
+  expect(await page.evaluate(() => window.shared)).toEqual(['2026-03-10.zip', 'application/zip']);
 });
 
 test('幅の狭い画面でも、画像を付けた入力欄と一覧が横にはみ出さない', async ({ page }) => {
